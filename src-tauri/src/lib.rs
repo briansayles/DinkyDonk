@@ -1,10 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
-#[cfg(test)]
-use std::path::Path;
 use std::path::PathBuf;
-#[cfg(test)]
-use std::time::{SystemTime, UNIX_EPOCH};
 use std::sync::{
     Mutex,
     mpsc::{self, Sender},
@@ -16,8 +12,6 @@ mod network_viewer;
 mod storage;
 
 const DEFAULT_TOURNAMENT_ID: &str = "3bd8977a-a9fb-4b68-a2fb-f4cc8cb199d2";
-#[cfg(test)]
-const LEGACY_DEFAULT_TOURNAMENT_ID: &str = "my-first-dinkydonk-tournament";
 
 #[derive(Default)]
 struct PersistenceLock(Mutex<()>);
@@ -455,176 +449,6 @@ fn default_show_network_viewer_qr() -> bool {
     true
 }
 
-#[cfg(test)]
-fn configured_data_file_from_config(config_path: &Path, default_dir: &Path) -> Result<PathBuf, String> {
-    if !config_path.exists() {
-        return Ok(app_data_file_path(default_dir));
-    }
-
-    let contents = fs::read_to_string(config_path)
-        .map_err(|error| format!("Could not read settings location: {error}"))?;
-    let configured_path: String = serde_json::from_str(&contents)
-        .map_err(|error| format!("Could not parse settings location: {error}"))?;
-    let path = PathBuf::from(configured_path);
-    if path.is_dir() {
-        return Ok(app_data_file_path(&path));
-    }
-    if !path.is_file() || !has_json_extension(&path) {
-        return Err(format!(
-            "The configured settings file or directory does not exist: {}",
-            path.display()
-        ));
-    }
-    Ok(path)
-}
-
-#[cfg(test)]
-fn app_data_file_path(data_dir: &Path) -> PathBuf {
-    data_dir.join("DinkyDonk.JSON")
-}
-
-#[cfg(test)]
-fn has_json_extension(path: &Path) -> bool {
-    path.extension()
-        .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("json"))
-}
-
-#[cfg(test)]
-fn parse_app_data(contents: &str) -> Result<(AppData, serde_json::Value, bool), String> {
-    let mut json: serde_json::Value = serde_json::from_str(contents)
-        .map_err(|error| format!("Could not parse settings file: {error}"))?;
-    let mut migrated = migrate_legacy_counts(&mut json)?;
-    migrated |= migrate_bustout_order(&mut json)?;
-    migrated |= add_missing_bustout_payouts(&mut json);
-    let data = AppData::deserialize(&json)
-        .map_err(|error| format!("Could not parse settings file: {error}"))?;
-    Ok((data, json, migrated))
-}
-
-#[cfg(test)]
-fn read_app_data_from_file(path: &Path) -> Result<AppData, String> {
-    if !path.exists() {
-        return Ok(AppData::default());
-    }
-
-    let contents = fs::read_to_string(path)
-        .map_err(|error| format!("Could not read settings file: {error}"))?;
-    let (data, json, migrated) = parse_app_data(&contents)?;
-    if migrated {
-        let contents = serde_json::to_string_pretty(&json)
-            .map_err(|error| format!("Could not encode settings file: {error}"))?;
-        fs::write(path, contents)
-            .map_err(|error| format!("Could not save migrated settings file: {error}"))?;
-    }
-    Ok(data)
-}
-
-#[cfg(test)]
-fn add_missing_bustout_payouts(data: &mut serde_json::Value) -> bool {
-    let Some(tournaments) = data.get_mut("tournaments").and_then(|value| value.as_array_mut()) else {
-        return false;
-    };
-    let mut changed = false;
-    for tournament in tournaments {
-        if let Some(bustouts) = tournament.get_mut("bustouts").and_then(|value| value.as_array_mut()) {
-            for bustout in bustouts {
-                if let Some(fields) = bustout.as_object_mut() {
-                    if !fields.contains_key("payout") {
-                        fields.insert("payout".to_string(), serde_json::Value::Null);
-                        changed = true;
-                    }
-                }
-            }
-        }
-    }
-    changed
-}
-
-#[cfg(test)]
-fn migrate_bustout_order(data: &mut serde_json::Value) -> Result<bool, String> {
-    let Some(tournaments) = data.get_mut("tournaments").and_then(|value| value.as_array_mut()) else {
-        return Ok(false);
-    };
-    let mut changed = false;
-    for tournament in tournaments {
-        let Some(fields) = tournament.as_object_mut() else {
-            continue;
-        };
-        match fields.get("bustoutsNewestFirst") {
-            Some(serde_json::Value::Bool(true)) => continue,
-            Some(serde_json::Value::Bool(false)) | None => {}
-            Some(_) => return Err("Invalid bustoutsNewestFirst in DinkyDonk.JSON".to_string()),
-        }
-        if let Some(bustouts) = fields.get_mut("bustouts") {
-            bustouts.as_array_mut()
-                .ok_or("Invalid bustouts in DinkyDonk.JSON")?
-                .reverse();
-        }
-        fields.insert("bustoutsNewestFirst".to_string(), serde_json::Value::Bool(true));
-        changed = true;
-    }
-    Ok(changed)
-}
-
-#[cfg(test)]
-fn migrate_legacy_counts(data: &mut serde_json::Value) -> Result<bool, String> {
-    let Some(tournaments) = data.get_mut("tournaments").and_then(|value| value.as_array_mut()) else {
-        return Ok(false);
-    };
-    let mut changed = false;
-    let mut timestamp = None;
-    for tournament in tournaments {
-        let Some(fields) = tournament.as_object_mut() else {
-            continue;
-        };
-        for (old, new) in [
-            ("buyinCount", "buyins"),
-            ("rebuyCount", "rebuys"),
-            ("addonCount", "addons"),
-            ("bustoutCount", "bustouts"),
-        ] {
-            if let Some(count) = fields.remove(old) {
-                changed = true;
-                let count = count.as_u64()
-                    .filter(|count| *count <= u32::MAX as u64)
-                    .ok_or_else(|| format!("Invalid legacy {old} in DinkyDonk.JSON"))?;
-                if !fields.contains_key(new) {
-                    if count > 100_000 {
-                        return Err(format!("Cannot migrate {old}: count exceeds 100,000"));
-                    }
-                    let timestamp = match timestamp {
-                        Some(timestamp) => timestamp,
-                        None => {
-                            let now = SystemTime::now().duration_since(UNIX_EPOCH)
-                                .map_err(|error| format!("Could not timestamp legacy entries: {error}"))?
-                                .as_millis() as u64;
-                            timestamp = Some(now);
-                            now
-                        }
-                    };
-                    let mut records = Vec::new();
-                    records.try_reserve(count as usize)
-                        .map_err(|error| format!("Could not migrate {old}: {error}"))?;
-                    for _ in 0..count {
-                        records.push(serde_json::json!({ "name": "Unnamed", "timestamp": timestamp }));
-                    }
-                    fields.insert(new.to_string(), serde_json::Value::Array(records));
-                }
-            }
-        }
-    }
-    Ok(changed)
-}
-
-#[cfg(test)]
-fn write_app_data_to_file(path: &Path, data: &AppData) -> Result<(), String> {
-    let contents = serde_json::to_string_pretty(data)
-        .map_err(|error| format!("Could not encode settings file: {error}"))?;
-    fs::write(path, contents)
-        .map_err(|error| format!("Could not save settings file: {error}"))
-}
-
 fn read_app_data(app: &tauri::AppHandle) -> Result<AppData, String> {
     storage::load(&mut storage::open(&database_path(app)?)?)
 }
@@ -637,108 +461,11 @@ fn database_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(directory.join("DinkyDonk.sqlite3"))
 }
 
-#[cfg(test)]
-fn migrate_legacy_default_tournament_id(data: &mut AppData) -> bool {
-    let mut changed = false;
-    for tournament in &mut data.tournaments {
-        if tournament.id == LEGACY_DEFAULT_TOURNAMENT_ID {
-            tournament.id = DEFAULT_TOURNAMENT_ID.to_string();
-            changed = true;
-        }
-    }
-
-    if data.active_tournament_id.as_deref() == Some(LEGACY_DEFAULT_TOURNAMENT_ID) {
-        data.active_tournament_id = Some(DEFAULT_TOURNAMENT_ID.to_string());
-        changed = true;
-    }
-
-    changed
-}
-
 #[tauri::command]
 fn get_database_path(
     app: tauri::AppHandle,
 ) -> Result<String, String> {
     Ok(database_path(&app)?.to_string_lossy().into_owned())
-}
-
-#[cfg(test)]
-fn select_settings_file(path: &Path, config_path: &Path) -> Result<PathBuf, String> {
-    if !has_json_extension(path) {
-        return Err("The settings file must have a .json extension.".to_string());
-    }
-    if !path.is_file() {
-        return Err("The selected settings file does not exist.".to_string());
-    }
-    let selected_file = path.canonicalize()
-        .map_err(|error| format!("Could not resolve the selected settings file: {error}"))?;
-    if config_path.exists() && selected_file == config_path.canonicalize()
-        .map_err(|error| format!("Could not resolve settings configuration: {error}"))? {
-        return Err("The settings configuration cannot be used as a settings file.".to_string());
-    }
-    let contents = fs::read_to_string(&selected_file)
-        .map_err(|error| format!("Could not read the selected settings file: {error}"))?;
-    let (_, json, _) = parse_app_data(&contents)?;
-    if !json.as_object().is_some_and(|fields| {
-        fields.contains_key("tournaments")
-            || fields.contains_key("activeTournamentId")
-            || fields.contains_key("timerSettings")
-    }) {
-        return Err("The selected JSON file does not contain DinkyDonk settings.".to_string());
-    }
-    let config = serde_json::to_string(&selected_file.to_string_lossy().as_ref())
-        .map_err(|error| format!("Could not encode settings location: {error}"))?;
-    fs::write(config_path, config)
-        .map_err(|error| format!("Could not save settings location: {error}"))?;
-    Ok(selected_file)
-}
-
-#[cfg(test)]
-fn select_or_create_settings_file(path: &Path, current_file: &Path, config_path: &Path) -> Result<PathBuf, String> {
-    use std::io::Write;
-
-    if !has_json_extension(path) {
-        return Err("The settings file must have a .json extension.".to_string());
-    }
-    let parent = path.parent().ok_or("The settings file must have a parent directory.")?
-        .canonicalize()
-        .map_err(|error| format!("Could not resolve the selected directory: {error}"))?;
-    let name = path.file_name().ok_or("The settings file must have a name.")?;
-    let selected_file = parent.join(name);
-    let config_parent = config_path.parent().ok_or("Settings configuration has no parent directory.")?
-        .canonicalize()
-        .map_err(|error| format!("Could not resolve settings configuration: {error}"))?;
-    let config_name = config_path.file_name().ok_or("Settings configuration has no name.")?;
-    if parent == config_parent && name.to_string_lossy().eq_ignore_ascii_case(&config_name.to_string_lossy()) {
-        return Err("The settings configuration cannot be used as a settings file.".to_string());
-    }
-    match fs::metadata(&selected_file) {
-        Ok(_) => return select_settings_file(&selected_file, config_path),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => return Err(format!("Could not inspect the selected settings file: {error}")),
-    }
-    let contents = match fs::read(current_file) {
-        Ok(contents) => contents,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => serde_json::to_vec(&AppData::default())
-            .map_err(|error| format!("Could not encode settings file: {error}"))?,
-        Err(error) => return Err(format!("Could not read the current settings file: {error}")),
-    };
-    let mut destination = match fs::OpenOptions::new().write(true).create_new(true).open(&selected_file) {
-        Ok(destination) => destination,
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-            return select_settings_file(&selected_file, config_path);
-        }
-        Err(error) => return Err(format!("Could not create settings file: {error}")),
-    };
-    if let Err(error) = destination.write_all(&contents) {
-        drop(destination);
-        return match fs::remove_file(&selected_file) {
-            Ok(()) => Err(format!("Could not write settings file: {error}")),
-            Err(cleanup_error) => Err(format!("Could not write settings file: {error}; could not remove incomplete file: {cleanup_error}")),
-        };
-    }
-    drop(destination);
-    select_settings_file(&selected_file, config_path)
 }
 
 #[tauri::command]
@@ -785,31 +512,6 @@ fn load_tournaments(
         data.tournaments.iter().any(|tournament| tournament.id == *active_id)
     });
     Ok(TournamentData { tournaments: data.tournaments, active_tournament_id })
-}
-
-#[cfg(test)]
-fn load_tournaments_from_file(path: &Path) -> Result<TournamentData, String> {
-    let mut data = read_app_data_from_file(path)?;
-    let mut changed = migrate_legacy_default_tournament_id(&mut data);
-    if let Some(active_tournament_id) = data.active_tournament_id.as_deref() {
-        if !data
-            .tournaments
-            .iter()
-            .any(|tournament| tournament.id == active_tournament_id)
-        {
-            data.active_tournament_id = None;
-            changed = true;
-        }
-    }
-
-    if changed {
-        write_app_data_to_file(path, &data)?;
-    }
-
-    Ok(TournamentData {
-        tournaments: data.tournaments,
-        active_tournament_id: data.active_tournament_id,
-    })
 }
 
 #[tauri::command(rename_all = "camelCase")]
@@ -944,189 +646,8 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::{
-        AppData, DEFAULT_TOURNAMENT_ID, LEGACY_DEFAULT_TOURNAMENT_ID, TimerSettings,
-        default_tournament_data, migrate_legacy_default_tournament_id,
+        AppData, DEFAULT_TOURNAMENT_ID, TimerSettings, default_tournament_data,
     };
-
-    #[test]
-    fn loading_empty_tournaments_never_creates_a_default() {
-        let directory = std::env::temp_dir().join(format!(
-            "dinkydonk-empty-tournaments-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
-        ));
-        std::fs::create_dir(&directory).unwrap();
-        let path = directory.join("settings.json");
-
-        let missing = super::load_tournaments_from_file(&path).unwrap();
-        assert!(missing.tournaments.is_empty());
-        assert!(missing.active_tournament_id.is_none());
-        assert!(!path.exists());
-
-        let contents = r#"{"tournaments":[],"activeTournamentId":null,"timerSettings":{"alarmSound":"single-ding","volume":0.5,"spokenAnnouncementEnabled":false,"announcement":"Level changed."}}"#;
-        std::fs::write(&path, contents).unwrap();
-        for _ in 0..2 {
-            let loaded = super::load_tournaments_from_file(&path).unwrap();
-            assert!(loaded.tournaments.is_empty());
-            assert!(loaded.active_tournament_id.is_none());
-            assert_eq!(std::fs::read_to_string(&path).unwrap(), contents);
-        }
-
-        let mut data = super::read_app_data_from_file(&path).unwrap();
-        data.active_tournament_id = Some("missing-tournament".to_string());
-        super::write_app_data_to_file(&path, &data).unwrap();
-        let loaded = super::load_tournaments_from_file(&path).unwrap();
-        assert!(loaded.tournaments.is_empty());
-        assert!(loaded.active_tournament_id.is_none());
-        let saved = super::read_app_data_from_file(&path).unwrap();
-        assert!(saved.tournaments.is_empty());
-        assert!(saved.active_tournament_id.is_none());
-        let settings = saved.timer_settings.unwrap();
-        assert_eq!(settings.volume, 0.5);
-        assert!(settings.show_network_viewer_qr);
-
-        let existing = super::default_tournament_data();
-        let mut data = super::read_app_data_from_file(&path).unwrap();
-        data.tournaments = existing.tournaments;
-        data.active_tournament_id = existing.active_tournament_id;
-        super::write_app_data_to_file(&path, &data).unwrap();
-        let contents = std::fs::read_to_string(&path).unwrap();
-        let loaded = super::load_tournaments_from_file(&path).unwrap();
-        assert_eq!(loaded.tournaments.len(), 1);
-        assert_eq!(loaded.active_tournament_id.as_deref(), Some(DEFAULT_TOURNAMENT_ID));
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), contents);
-
-        std::fs::remove_file(path).unwrap();
-        std::fs::remove_dir(directory).unwrap();
-    }
-
-    #[test]
-    fn choosing_settings_file_creates_a_copy_or_opens_existing_data() {
-        let directory = std::env::temp_dir().join(format!(
-            "dinkydonk-create-settings-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
-        ));
-        std::fs::create_dir(&directory).unwrap();
-        let config = directory.join("settings-directory.json");
-        let current = directory.join("current.json");
-        let new_file = directory.join("new.json");
-        let contents = serde_json::to_string(&super::default_tournament_data()).unwrap();
-        std::fs::write(&current, &contents).unwrap();
-
-        assert!(super::select_or_create_settings_file(&directory.join("wrong.txt"), &current, &config).is_err());
-        assert!(super::select_or_create_settings_file(&config, &current, &config).is_err());
-        assert!(!config.exists());
-        super::select_or_create_settings_file(&new_file, &current, &config).unwrap();
-        assert_eq!(std::fs::read_to_string(&new_file).unwrap(), contents);
-        assert_eq!(super::configured_data_file_from_config(&config, &directory).unwrap(), new_file.canonicalize().unwrap());
-        std::fs::write(&current, r#"{"tournaments":[]}"#).unwrap();
-        super::select_or_create_settings_file(&new_file, &current, &config).unwrap();
-        assert_eq!(std::fs::read_to_string(&new_file).unwrap(), contents);
-
-        std::fs::remove_file(current).unwrap();
-        std::fs::remove_file(new_file).unwrap();
-        std::fs::remove_file(config).unwrap();
-        std::fs::remove_dir(directory).unwrap();
-    }
-
-    #[test]
-    fn selected_json_file_is_preserved_and_used_for_subsequent_io() {
-        let directory = std::env::temp_dir().join(format!(
-            "dinkydonk-settings-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
-        ));
-        std::fs::create_dir(&directory).unwrap();
-        let config = directory.join("settings-directory.json");
-        let file = directory.join("other.JSON");
-        let original = serde_json::to_string(&super::default_tournament_data()).unwrap();
-        std::fs::write(&file, &original).unwrap();
-
-        super::select_settings_file(&file, &config).unwrap();
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), original);
-        let configured = super::configured_data_file_from_config(&config, &directory).unwrap();
-        assert_eq!(configured, file.canonicalize().unwrap());
-        let mut data = super::read_app_data_from_file(&configured).unwrap();
-        data.tournaments[0].name = "Selected file".to_string();
-        super::write_app_data_to_file(&configured, &data).unwrap();
-        assert_eq!(super::read_app_data_from_file(&file).unwrap().tournaments[0].name, "Selected file");
-        assert!(!super::app_data_file_path(&directory).exists());
-
-        let wrong_extension = directory.join("wrong.txt");
-        std::fs::write(&wrong_extension, &original).unwrap();
-        assert!(super::select_settings_file(&wrong_extension, &config).is_err());
-        let invalid = directory.join("invalid.json");
-        std::fs::write(&invalid, "not json").unwrap();
-        assert!(super::select_settings_file(&invalid, &config).is_err());
-        std::fs::write(&invalid, r#"{"unrelated": true}"#).unwrap();
-        assert!(super::select_settings_file(&invalid, &config).is_err());
-        assert!(super::select_settings_file(&directory.join("missing.json"), &config).is_err());
-        assert!(super::select_settings_file(&config, &config).is_err());
-        assert_eq!(super::configured_data_file_from_config(&config, &directory).unwrap(), configured);
-
-        std::fs::remove_file(wrong_extension).unwrap();
-        std::fs::remove_file(invalid).unwrap();
-        std::fs::remove_file(file).unwrap();
-        std::fs::remove_file(config).unwrap();
-        std::fs::remove_dir(directory).unwrap();
-    }
-
-    #[test]
-    fn legacy_directory_configuration_resolves_to_default_filename() {
-        let directory = std::env::temp_dir().join(format!(
-            "dinkydonk-legacy-location-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
-        ));
-        std::fs::create_dir(&directory).unwrap();
-        let config = directory.join("settings-directory.json");
-        assert_eq!(
-            super::configured_data_file_from_config(&config, &directory).unwrap(),
-            super::app_data_file_path(&directory)
-        );
-        std::fs::write(&config, serde_json::to_string(&directory.to_string_lossy().as_ref()).unwrap()).unwrap();
-        assert_eq!(
-            super::configured_data_file_from_config(&config, &directory).unwrap(),
-            super::app_data_file_path(&directory)
-        );
-        std::fs::remove_file(config).unwrap();
-        std::fs::remove_dir(directory).unwrap();
-    }
-
-    #[test]
-    fn legacy_counts_migrate_to_timestamped_arrays_once() {
-        let mut data = serde_json::json!({
-            "tournaments": [{
-                "buyinCount": 2, "rebuyCount": 1, "addonCount": 0, "bustoutCount": 1
-            }]
-        });
-        assert!(super::migrate_legacy_counts(&mut data).unwrap());
-        let tournament = &data["tournaments"][0];
-        for (field, count) in [("buyins", 2), ("rebuys", 1), ("addons", 0), ("bustouts", 1)] {
-            let records = tournament[field].as_array().unwrap();
-            assert_eq!(records.len(), count);
-            for record in records {
-                assert_eq!(record["name"], "Unnamed");
-                assert!(record["timestamp"].as_u64().unwrap() > 0);
-            }
-        }
-        assert!(tournament.get("buyinCount").is_none());
-        let migrated = data.clone();
-        assert!(!super::migrate_legacy_counts(&mut data).unwrap());
-        assert_eq!(data, migrated);
-    }
-
-    #[test]
-    fn existing_arrays_take_precedence_and_invalid_legacy_counts_fail() {
-        let mut data = serde_json::json!({
-            "tournaments": [{ "buyinCount": 5, "buyins": [{ "name": "A", "timestamp": 1 }] }]
-        });
-        assert!(super::migrate_legacy_counts(&mut data).unwrap());
-        assert_eq!(data["tournaments"][0]["buyins"].as_array().unwrap().len(), 1);
-        let mut invalid = serde_json::json!({ "tournaments": [{ "buyinCount": -1 }] });
-        assert!(super::migrate_legacy_counts(&mut invalid).is_err());
-    }
 
     #[test]
     fn bustout_details_round_trip_and_old_records_load() {
@@ -1171,85 +692,6 @@ mod tests {
         assert!(!super::apply_bustout_payouts(&mut data, &expected, &[vec![Some(50.0)]]).unwrap());
         assert_eq!(data.tournaments[0].bustouts[0].payout, Some(25.0));
         assert!(super::apply_bustout_payouts(&mut data, &expected, &[vec![]]).is_err());
-    }
-
-    #[test]
-    fn legacy_bustout_order_is_reversed_only_once() {
-        let mut data = serde_json::json!({
-            "tournaments": [
-                { "bustouts": [
-                    { "name": "First", "timestamp": 1, "place": 5 },
-                    { "name": "Second", "timestamp": 2, "place": 4 }
-                ] },
-                { "bustoutsNewestFirst": true, "bustouts": [
-                    { "name": "Newest", "timestamp": 4 },
-                    { "name": "Older", "timestamp": 3 }
-                ] }
-            ]
-        });
-        assert!(super::migrate_bustout_order(&mut data).unwrap());
-        assert_eq!(data["tournaments"][0]["bustouts"][0]["name"], "Second");
-        assert_eq!(data["tournaments"][0]["bustouts"][1]["place"], 5);
-        assert_eq!(data["tournaments"][1]["bustouts"][0]["name"], "Newest");
-        let migrated = data.clone();
-        assert!(!super::migrate_bustout_order(&mut data).unwrap());
-        assert_eq!(data, migrated);
-    }
-
-    #[test]
-    fn loading_legacy_counts_persists_migration_and_timestamps() {
-        let directory = std::env::temp_dir().join(format!(
-            "dinkydonk-migration-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
-        ));
-        std::fs::create_dir(&directory).unwrap();
-        let mut json = serde_json::to_value(super::default_tournament_data()).unwrap();
-        json["futureSetting"] = serde_json::json!("preserved");
-        let tournament = json["tournaments"][0].as_object_mut().unwrap();
-        tournament.remove("buyins");
-        tournament.remove("bustoutsNewestFirst");
-        tournament.insert("buyinCount".to_string(), serde_json::json!(2));
-        tournament.insert("bustouts".to_string(), serde_json::json!([
-            { "name": "First", "timestamp": 1 },
-            { "name": "Second", "timestamp": 2 }
-        ]));
-        let path = super::app_data_file_path(&directory);
-        std::fs::write(&path, serde_json::to_string(&json).unwrap()).unwrap();
-
-        let first = super::read_app_data_from_file(&path).unwrap();
-        assert_eq!(first.tournaments[0].buyins.len(), 2);
-        let timestamp = first.tournaments[0].buyins[0].timestamp;
-        let saved: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-        assert!(saved["tournaments"][0].get("buyinCount").is_none());
-        assert_eq!(saved["futureSetting"], "preserved");
-        assert_eq!(saved["tournaments"][0]["bustoutsNewestFirst"], true);
-        assert_eq!(saved["tournaments"][0]["bustouts"][0]["name"], "Second");
-        assert!(saved["tournaments"][0]["bustouts"][0].get("payout").unwrap().is_null());
-        assert_eq!(saved["tournaments"][0]["buyins"][0]["timestamp"], timestamp);
-        let second = super::read_app_data_from_file(&path).unwrap();
-        assert_eq!(second.tournaments[0].buyins[0].timestamp, timestamp);
-        assert_eq!(second.tournaments[0].bustouts[0].name, "Second");
-
-        std::fs::remove_file(path).unwrap();
-        std::fs::remove_dir(directory).unwrap();
-    }
-
-    #[test]
-    fn legacy_default_tournament_id_is_replaced_with_a_guid() {
-        let mut data = AppData {
-            tournaments: vec![super::default_tournament_structure()],
-            active_tournament_id: Some(LEGACY_DEFAULT_TOURNAMENT_ID.to_string()),
-            timer_settings: None,
-        };
-        data.tournaments[0].id = LEGACY_DEFAULT_TOURNAMENT_ID.to_string();
-
-        assert!(migrate_legacy_default_tournament_id(&mut data));
-        assert_eq!(data.tournaments[0].id, DEFAULT_TOURNAMENT_ID);
-        assert_eq!(
-            data.active_tournament_id.as_deref(),
-            Some(DEFAULT_TOURNAMENT_ID)
-        );
     }
 
     #[test]
@@ -1314,7 +756,7 @@ mod tests {
                 .iter()
                 .map(|chip| chip.denomination)
                 .collect::<Vec<_>>(),
-            vec![1.0, 5.0, 25.0, 100.0]
+            vec![1.0, 5.0, 25.0, 100.0, 500.0, 1000.0]
         );
         assert_eq!(
             tournament
@@ -1323,10 +765,12 @@ mod tests {
                 .map(|chip| (chip.denomination, chip.quantity_per_player))
                 .collect::<Vec<_>>(),
             vec![
-                (1.0, Some(20)),
-                (5.0, Some(16)),
-                (25.0, Some(8)),
-                (100.0, Some(2)),
+                (1.0, Some(0)),
+                (5.0, Some(0)),
+                (25.0, Some(0)),
+                (100.0, Some(0)),
+                (500.0, Some(0)),
+                (1000.0, Some(0)),
             ]
         );
         assert_eq!(
@@ -1344,6 +788,8 @@ mod tests {
                 ("#ff0000", Some("#ffffff"), Some("#ffffff")),
                 ("#008000", Some("#ffffff"), Some("#ffffff")),
                 ("#000000", Some("#ffffff"), Some("#ffffff")),
+                ("#000589", Some("#ffffff"), Some("#ffffff")),
+                ("#d4ff00", Some("#000000"), Some("#000000")),
             ]
         );
         assert_eq!(
@@ -1358,10 +804,12 @@ mod tests {
                 ))
                 .collect::<Vec<_>>(),
             vec![
+                (Some(15.0), Some(1.0), Some(2.0), Some(0.0)),
                 (Some(15.0), Some(2.0), Some(4.0), Some(0.0)),
                 (Some(15.0), Some(3.0), Some(6.0), Some(0.0)),
                 (Some(15.0), Some(4.0), Some(8.0), Some(0.0)),
                 (Some(15.0), Some(5.0), Some(10.0), Some(0.0)),
+                (Some(15.0), Some(8.0), Some(16.0), Some(0.0)),
                 (Some(15.0), Some(10.0), Some(20.0), Some(0.0)),
                 (Some(15.0), Some(15.0), Some(30.0), Some(0.0)),
                 (Some(15.0), Some(20.0), Some(40.0), Some(0.0)),
@@ -1370,6 +818,19 @@ mod tests {
                 (Some(15.0), Some(50.0), Some(100.0), Some(0.0)),
                 (Some(15.0), Some(75.0), Some(150.0), Some(0.0)),
                 (Some(15.0), Some(100.0), Some(200.0), Some(0.0)),
+                (Some(15.0), Some(150.0), Some(300.0), Some(0.0)),
+                (Some(15.0), Some(200.0), Some(400.0), Some(0.0)),
+                (Some(15.0), Some(300.0), Some(600.0), Some(0.0)),
+                (Some(15.0), Some(400.0), Some(800.0), Some(0.0)),
+                (Some(15.0), Some(500.0), Some(1000.0), Some(0.0)),
+                (Some(15.0), Some(800.0), Some(1600.0), Some(0.0)),
+                (Some(15.0), Some(1000.0), Some(2000.0), Some(0.0)),
+                (Some(15.0), Some(1500.0), Some(3000.0), Some(0.0)),
+                (Some(15.0), Some(2000.0), Some(4000.0), Some(0.0)),
+                (Some(15.0), Some(3000.0), Some(6000.0), Some(0.0)),
+                (Some(15.0), Some(4000.0), Some(8000.0), Some(0.0)),
+                (Some(15.0), Some(5000.0), Some(10000.0), Some(0.0)),
+                (Some(15.0), Some(8000.0), Some(16000.0), Some(0.0)),
             ]
         );
     }

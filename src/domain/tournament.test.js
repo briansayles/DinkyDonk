@@ -81,11 +81,15 @@ test("guided setup filters blind boundaries and assigns equal durations to level
       { smallBlind: 30, bigBlind: 401, duration: 10 },
     ],
   };
+  const dateBefore = new Date().toLocaleDateString();
   const result = createGuidedTournamentStructure(template, {
     smallestChip: 5, players: 2, durationHours: 1.5,
   });
+  const dateAfter = new Date().toLocaleDateString();
   assert.equal(result.startingChipstack, 2000);
-  assert.equal(result.name, "Template");
+  assert.ok([dateBefore, dateAfter].some((date) =>
+    result.name === `T-${formatChipNumber(2000).trimEnd()} Tournament ${date}`,
+  ));
   assert.deepEqual(result.levels.map((level) => [level.smallBlind, level.bigBlind, level.duration]), [
     [10, 20, 30],
     [undefined, undefined, 30],
@@ -147,7 +151,8 @@ test("guided setup removes 4 and 6 blind levels before recalculating short durat
     ...answers, durationHours: 2 / 60,
   });
   assert.equal(veryShort.startingChipstack, 200);
-  assert.ok(veryShort.levels.every((level) => level.duration === 1));
+  assert.deepEqual(veryShort.levels.map((level) => level.smallBlind), [2, 3, 5, 10]);
+  assert.ok(veryShort.levels.every((level) => level.duration === 8));
 });
 
 test("guided setup calculates a remaining short duration without the last level", () => {
@@ -175,8 +180,11 @@ test("guided setup recalculates extended levels using the halved stack", () => {
   });
   assert.equal(result.startingChipstack, 100000);
   assert.equal(result.levels.at(-1).bigBlind, 100000);
-  assert.equal(result.levels.length, 13);
-  assert.ok(result.levels.every((level) => level.duration === 9));
+  assert.deepEqual(result.levels.map((level) => level.smallBlind), [
+    1000, 1500, 2000, 3000, 5000, 7500,
+    10000, 15000, 20000, 30000, 50000,
+  ]);
+  assert.ok(result.levels.every((level) => level.duration === 11));
 });
 
 test("guided setup reports when halving cannot produce a whole-number stack", () => {
@@ -191,7 +199,7 @@ test("guided setup reports when halving cannot produce a whole-number stack", ()
   );
 });
 
-test("guided setup uses at least one minute for very short durations", () => {
+test("guided setup uses at least eight minutes for very short multi-level durations", () => {
   const template = {
     levels: [
       { smallBlind: 0.14, bigBlind: 0.28, duration: 15 },
@@ -203,7 +211,7 @@ test("guided setup uses at least one minute for very short durations", () => {
   });
   assert.equal(result.startingChipstack, 14);
   assert.equal(result.levels.length, 2);
-  assert.deepEqual(result.levels.map((level) => level.duration), [1, 1]);
+  assert.deepEqual(result.levels.map((level) => level.duration), [8, 8]);
 });
 
 test("guided setup reports impossible selections and invalid template durations", () => {

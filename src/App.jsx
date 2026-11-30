@@ -359,33 +359,6 @@ function App() {
             content: "Control the tournament clock: play, pause, reset, and navigate between levels. Adjust the alarms volume using the slider.",
             placement: "top",
           },
-          // {
-          //   target: '[data-tour="timer-reset"]',
-          //   content:
-          //     "Reset the whole timer back to the start of the tournament.",
-          //   placement: "top",
-          // },
-          // {
-          //   target: '[data-tour="timer-previous-level"]',
-          //   content: "Rewind to the previous blind level.",
-          //   placement: "top",
-          // },
-          // {
-          //   target: '[data-tour="timer-reset-level"]',
-          //   content: "Restart the current level's clock without changing levels.",
-          //   placement: "top",
-          // },
-
-          // {
-          //   target: '[data-tour="timer-next-level"]',
-          //   content: "Skip ahead to the next blind level.",
-          //   placement: "top",
-          // },
-          // {
-          //   target: '[data-tour="timer-volume"]',
-          //   content: "Adjust the volume of the alarms and spoken timer announcements.",
-          //   placement: "top",
-          // },
           {
             target: '[data-tour="timer-entries"]',
             content:
@@ -500,7 +473,7 @@ function App() {
     }
   }, [pendingDeletion]);
 
-  async function startNewTournament(guidedAnswers = null) {
+  async function startNewTournament(guidedAnswers) {
     setStructureCreationError("");
     setCreatingStructure(true);
     setEditingId(null);
@@ -508,19 +481,12 @@ function App() {
       const defaultTournament = await invoke(
         "get_default_tournament_structure",
       );
-      const tournament = guidedAnswers
-        ? createGuidedTournamentStructure(defaultTournament, guidedAnswers)
-        : defaultTournament;
-      const newDraft = createTournamentDraft(tournament);
-      if (guidedAnswers) {
-        setGuidedPreview(newDraft);
-      } else {
-        setDraft(newDraft);
-      }
+      const tournament = createGuidedTournamentStructure(defaultTournament, guidedAnswers);
+      setGuidedPreview(createTournamentDraft(tournament));
     } catch (error) {
       console.error("Could not create the tournament structure.", error);
       setStructureCreationError(
-        guidedAnswers && error instanceof Error
+        error instanceof Error
           ? error.message
           : "The default tournament structure could not be loaded.",
       );
@@ -1131,11 +1097,6 @@ function App() {
           src="/dinkydonk_logo_transparent_edges.png"
           alt="DinkyDonk logo"
         />
-        {/* <img
-          className="app-heading-logo"
-          src="/DinkyDonk_QR_Code.png"
-          alt="DinkyDonk logo"
-        /> */}
         <div className="app-heading-copy">
           <h1 data-tour="app-title">
             DinkyDonk v{APP_VERSION} Poker Tournament Manager and Timer
@@ -1445,14 +1406,6 @@ function App() {
               <div className="tournament-heading">
                 <p>Manage tournament structures and their blind levels.</p>
                 <div className="tournament-heading-actions">
-                  {/* <button
-                    data-tour="create-structure"
-                    type="button"
-                    onClick={() => startNewTournament()}
-                    disabled={loadingTournaments || saving || creatingStructure}
-                  >
-                    {creatingStructure ? "Loading template..." : "Create structure"}
-                  </button> */}
                   <button
                     data-tour="create-structure"
                     type="button"
