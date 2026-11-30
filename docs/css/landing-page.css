@@ -60,13 +60,55 @@ h6 {
     text-shadow: 2px 2px 3px rgba(0,0,0,0.6);
 }
 
-@media(max-width:767px) {
+@media(min-width:768px) and (max-width:1199.98px) {
     .intro-message {
-        padding-bottom: 15%;
+        width: 70%;
+        margin-left: auto;
+    }
+
+    .intro-social-buttons .btn {
+        padding: 10px 6px;
+        font-size: 14px;
+    }
+
+    .intro-social-buttons .network-name {
+        font-size: 12px;
+        letter-spacing: 0;
+    }
+}
+
+@media(max-width:767px) {
+    .navbar-brand {
+        max-width: calc(100% - 70px);
+        height: auto;
+        padding-top: 7px;
+        padding-bottom: 7px;
+        font-size: 14px;
+        line-height: 18px;
+    }
+
+    .intro-header {
+        padding-bottom: 30px;
+        text-align: center;
+    }
+
+    .intro-header .container {
+        background-position: center top;
+        background-size: 120px auto;
+    }
+
+    .intro-message {
+        padding-top: 132px;
+        padding-bottom: 0;
     }
 
     .intro-message > h1 {
-        font-size: 3em;
+        font-size: 2.5em;
+    }
+
+    .intro-message > h3 {
+        font-size: 18px;
+        line-height: 1.4;
     }
 
     ul.intro-social-buttons > li {
@@ -81,6 +123,12 @@ h6 {
 
     .intro-divider {
         width: 100%;
+        max-width: 280px;
+    }
+
+    .section-heading,
+    #about h2 {
+        font-size: 24px;
     }
 }
 
@@ -145,7 +193,7 @@ h6 {
     .banner h2 {
         margin: 0;
         text-shadow: 2px 2px 3px rgba(0,0,0,0.6);
-        font-size: 3em;
+        font-size: 2em;
     }
 
     ul.banner-social-buttons > li {
