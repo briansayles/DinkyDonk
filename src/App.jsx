@@ -308,7 +308,7 @@ function App() {
           {
             target: '[data-tour="create-structure"]',
             content:
-              "Create a structure prefilled with the starter stack, chips, and blind schedule, then customize it.",
+              "Create a structure based on your smallest chip denomination, number of players, and desired tournament length, then customize it to suit your needs exactly.",
             placement: "bottom",
           },
           {
@@ -317,7 +317,7 @@ function App() {
                 ? '[data-tour="saved-structures"]'
                 : '[data-tour="empty-structures"]',
             content:
-              "Saved structures appear here. Choose Go to Timer on a structure to open its fullscreen tournament timer.",
+              "Saved structures appear here. Use the buttons to edit, copy, delete, go to the timer/controller, go to the network-accessible timer, or export setup/results as CSV files.",
             placement: "top",
             before: async () => {
               if (document.fullscreenElement === timer.timerPanelRef.current) {

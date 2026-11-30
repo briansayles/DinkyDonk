@@ -2,6 +2,7 @@
 > A fully-functional, easy-to-use, free and open-source desktop poker tournament manager and timer built with Tauri, React, Rust and Vite
 
 ## Features
+
 - **FREE AND OPEN-SOURCE FOREVER:** This program is 100% free to use and even modify
   1. No cost to use...ever
   2. No limits...ever
@@ -16,11 +17,13 @@
   3. Your desired tournament length
 
   Unlike many other apps, this one uses a curated list of blinds as its starting point, so you won't see levels like 32/64 or 48/96. The curated list will create a gradually increasing structure, if possible based on your inputs. If it can't, it will smartly remove certain levels to try to produce a tournament that meets your specifications.
+
 - **Tournament Editor:** Every aspect of the generated tournament structure is easily configurable:
   1. Buyins, Rebuys, Addons available,
   2. Blinds schedule (edit the small blind and the big blind will auto-populate with 2x the small blind, although you can over-ride it),
   3. Chips available (typical chip colors and denominations will be pre-populated, but edit to your heart's content, including the color, denomination, text color, edge spot color and even the number of edge spots), and
   4. Payout calculation parameters
+
 - **Blinds Schedule Analysis:** In edit mode, you'll see statistics and an evaluation of the blinds schedule:
   1. Starting stack as a multiple of the first level's big blind
   2. The number of players the schedule should be expected to support (assuming no rebuys, addons, etc...)
@@ -29,9 +32,9 @@
   5. Aggressiveness, defined as average percent big blind increase per minute, and
   6. Aggressiveness evaluation: Slow, Balanced or Fast
 
-- **Local network timer viewer:** Open the active tournament's live timer in a browser on another device, without installing the desktop app on that device. Display the timer on as many screens as you want. Players can even open it on their phones if they're connected to the local network. Many timers can be open simultaneously without degrading performance.
+- **Local network timer viewer:** Open the active tournament's live timer in a browser on another device, without installing the desktop app on that device. Display the timer on as many screens as you want. Players can even open it on their phones if they're connected to the local network. Many timers can be open simultaneously without degrading performance. Each timer can enable sounds and set it's own, independent volume level. Browser and device speech support can vary. 
 
-- **Local tournament director:** Control the active tournament from a browser on the same network.
+- **Local tournament director:** Control the active tournament from a browser on the same network. Append `/td` to a timer's url to open the tournament director. It controls the active tournament's timer, entries, bustouts, tables, payouts, and alarm volume. **The director has no password and uses unencrypted HTTP. Anyone who can reach the port can control the tournament and read the active tournament's participant records.** Use it only on a trusted network and restrict access with firewall rules.
 
 - **Alarms and announcements:** Configure level-change and countdown-warning sounds, spoken announcements, volume, and speech speed
 
@@ -78,7 +81,6 @@ If the paytable is allowed to be over-ridden, it can be edited on the timer scre
 
 - **Updates:** At startup, the app checks GitHub for a newer published release.
 
-
 ## Screenshots
 
 <p>
@@ -118,28 +120,6 @@ Visit the [Releases Page](https://github.com/briansayles/DinkyDonk/releases) to 
 DinkyDonk is not yet code-signed on Windows and not yet notarized by Apple on macOS, so both may show a warning when you open the app for the first time. 
 Note that this project is open source, so the full source code is available at the project's [GitHub Repository](https://github.com/briansayles/DinkyDonk) for you and anyone else to review.
 
-### Local storage
-
-The database is created in the operating system's local app-data directory; its full path is shown in Settings. Existing JSON settings files are not imported, modified, or deleted. The database starts empty, and selecting a shared settings file is no longer supported. Tournament and timer-settings changes are transactional. Edits to different tournaments can be saved independently; stale edits to the same tournament or settings are rejected. After a conflict, review the latest data and retry.
-
-### Viewing the timer on the local network
-
-With DinkyDonk running, select an active tournament and open **Settings → Local network timer viewer**. On a device connected to the same IPv4 network, open one of the displayed HTTP addresses in a browser. The browser view is read-only and updates automatically. Select **Enable sound** in each viewer to play the desktop's configured alarms and announcements; browsers require this interaction before audio can play. Each viewer's volume slider affects only that viewer and resets on reload. Browser and device speech support can vary. The computer's firewall may need to allow incoming connections. Refresh the displayed addresses if the network changes; the port can change each time the app starts.
-
-In the tournament list, the active tournament has a green border. A tournament's globe button makes it active and opens the network viewer in the desktop's default browser.
-
-The network viewer displays a QR code that another device on the same network can scan to open the same address. Use **Settings → Local network timer viewer → Show QR code for browser-based timer** to hide or show it. Open the viewer using a network address, rather than localhost, to generate a shareable code.
-
-The viewer starts automatically and does not use a password or encryption. Anyone who can reach the computer and port can see the active tournament's name, blinds, chips, timer, and aggregate entry, prize and payout information. Individual participant records are not sent. Only use it on a trusted network; firewall rules determine which devices can connect. The viewer stops when the desktop app exits.
-
-### Controlling the tournament on the local network
-
-Append `/td` to a displayed network address (for example, `http://192.168.1.10:60884/td`) to open the tournament director. It controls the active tournament's timer, entries, bustouts, tables, payouts, and alarm volume. The compact dashboard keeps sections on screen; scroll within a section to see additional details.
-
-Use the count spinner buttons (or arrow keys) to adjust buy-ins and bustouts; direct typing is disabled for those counts.
-
-**The director has no password and uses unencrypted HTTP. Anyone who can reach the port can control the tournament and read the active tournament's participant records.** Use it only on a trusted network and restrict access with firewall rules.
-
 ### Windows
 
 You may see a Windows Defender SmartScreen warning.
@@ -154,7 +134,6 @@ MacOS may block the app the first time you open it. You can allow it in one of t
 2. Run this command in the Terminal:
 
        xattr -dr com.apple.quarantine /Applications/DinkyDonk.app
-
 
 ## Support Future Development
 
