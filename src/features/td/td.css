@@ -5,6 +5,10 @@ body { margin: 0; }
 .td-page header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .td-brand { display: flex; min-width: 0; align-items: center; gap: .4rem; }
 .td-brand img { display: block; width: 2rem; height: 2rem; flex: 0 0 auto; object-fit: contain; }
+.td-header-actions { display: flex; min-width: 0; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .75rem; }
+.td-share { display: flex; width: min(112px, 24vw); flex: 0 0 auto; flex-direction: column; align-items: center; gap: .2rem; font-size: .75rem; line-height: 1.15; text-align: center; }
+.td-share svg { display: block; width: 100%; height: auto; }
+.td-share-warning { max-width: 9rem; margin: 0; font-size: .75rem; text-align: center; }
 h1 { margin: 0; font-size: 1.5rem; } h2 { margin: .35rem 0; overflow: hidden; font-size: 1.35rem; text-overflow: ellipsis; white-space: nowrap; }
 h3 { display: flex; justify-content: space-between; align-items: center; gap: .4rem; margin: 0 0 .4rem; }
 .td-heading-actions { display: flex; gap: .4rem; }

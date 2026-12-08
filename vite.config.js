@@ -18,6 +18,8 @@ export default defineConfig(() => ({
         main: resolve(process.cwd(), "index.html"),
         viewer: resolve(process.cwd(), "network-viewer.html"),
         td: resolve(process.cwd(), "td.html"),
+        tournaments: resolve(process.cwd(), "tournaments.html"),
+        app: resolve(process.cwd(), "app.html"),
       },
     },
   },

@@ -52,14 +52,58 @@ const alarmPatterns = {
   ],
 };
 
-export function playTimerAlarm(audioContext, volume, sound, onComplete) {
+export function unlockViewerAudio(audioContext, speechSynthesis, Utterance) {
+  const source = audioContext.createBufferSource();
+  source.buffer = audioContext.createBuffer(1, 1, audioContext.sampleRate);
+  source.connect(audioContext.destination);
+  source.start();
+
+  if (speechSynthesis && Utterance) {
+    try {
+      const utterance = new Utterance(".");
+      utterance.volume = 0;
+      speechSynthesis.speak(utterance);
+    } catch (error) {
+      console.error("Could not initialize viewer speech.", error);
+    }
+  }
+
+  return audioContext.state === "suspended" || audioContext.state === "interrupted"
+    ? audioContext.resume()
+    : Promise.resolve();
+}
+
+export function playTimerAlarm(audioContext, volume, sound, onComplete, onError) {
   if (sound === "off") {
     onComplete();
     return;
   }
 
+  if (onError && (audioContext?.state === "suspended" || audioContext?.state === "interrupted")) {
+    return audioContext.resume().then(() => {
+      if (audioContext.state !== "running") {
+        console.error("Timer alarm audio is not available.", audioContext.state);
+        onError();
+        onComplete();
+        return;
+      }
+      try {
+        playTimerAlarm(audioContext, volume, sound, onComplete, onError);
+      } catch (error) {
+        console.error("Could not start timer alarm audio.", error);
+        onError();
+        onComplete();
+      }
+    }, (error) => {
+      console.error("Could not resume timer alarm audio.", error);
+      onError();
+      onComplete();
+    });
+  }
+
   if (!audioContext || audioContext.state !== "running") {
     console.error("Timer alarm audio is not available.");
+    onError?.();
     onComplete();
     return;
   }

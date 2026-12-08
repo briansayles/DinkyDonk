@@ -6,18 +6,38 @@ import TimerPanel from "../timer/TimerPanel";
 import { getDisplayedTimerMessage, getTimerMessages } from "../timer/timerMessages";
 import { useTimer } from "../timer/useTimer";
 import { getViewerSummary } from "./viewerSummary";
-import { getViewerShareUrl } from "./viewerShare";
+import { getRequestedTournamentId, getTimerWindowName, getTournamentUrl, getViewerShareUrl } from "./viewerShare";
+import { startViewerWakeLock } from "./viewerWakeLock";
 
 const TIMER_ANCHOR_DRIFT_THRESHOLD_MS = 2_000;
 const VIEWER_SYNC_INTERVAL_MS = 1_000;
 
 export default function NetworkViewer() {
+  const tournamentId = getRequestedTournamentId(window.location);
   const [tournament, setTournament] = useState(null);
   const [showNetworkViewerQr, setShowNetworkViewerQr] = useState(false);
   const [status, setStatus] = useState("Connecting to the desktop app...");
   const [audioSettings, setAudioSettings] = useState(defaultTimerSettings);
   const [volume, setVolume] = useState(defaultTimerSettings.volume);
+  const [wakeLockWarning, setWakeLockWarning] = useState(null);
+  const [wakeLockAttempt, setWakeLockAttempt] = useState(0);
   const viewerTimerSettings = useMemo(() => ({ ...audioSettings, volume }), [audioSettings, volume]);
+
+  useEffect(() => {
+    // Lets the director's "View timer" link find and reuse this tab.
+    window.name = getTimerWindowName(tournamentId);
+  }, [tournamentId]);
+
+  useEffect(() => {
+    setWakeLockWarning(null);
+    if (!tournament?.timerIsRunning) return undefined;
+    return startViewerWakeLock({
+      wakeLock: navigator.wakeLock,
+      isSecureContext: window.isSecureContext,
+      document,
+      onWarning: setWakeLockWarning,
+    });
+  }, [tournament?.timerIsRunning, wakeLockAttempt]);
 
   useEffect(() => {
     let active = true;
@@ -28,7 +48,7 @@ export default function NetworkViewer() {
       controller = new AbortController();
       const requestTimeout = window.setTimeout(() => controller.abort(), 5000);
       try {
-        const response = await fetch("/api/timer", { cache: "no-store", signal: controller.signal });
+        const response = await fetch(getTournamentUrl("/api/timer", tournamentId), { cache: "no-store", signal: controller.signal });
         if (!response.ok) throw new Error(`Server returned ${response.status}`);
         const viewerSnapshot = await response.json();
         if (!active) return;
@@ -69,7 +89,9 @@ export default function NetworkViewer() {
               : null,
           };
         });
-        setStatus(snapshot ? "" : "No active tournament. Select one in the desktop app.");
+        setStatus(snapshot ? "" : tournamentId === null
+          ? "No active tournament. Select one in the desktop app."
+          : "Tournament not found. It may have been deleted.");
       } catch (error) {
         if (active) {
           console.error("Could not synchronize the timer.", error);
@@ -87,7 +109,7 @@ export default function NetworkViewer() {
       controller?.abort();
       window.clearTimeout(timeout);
     };
-  }, []);
+  }, [tournamentId]);
 
   const summary = useMemo(() => tournament ? getViewerSummary(tournament) : null, [tournament]);
   const { messages, averageChipstackMessage } = getTimerMessages({
@@ -113,7 +135,7 @@ export default function NetworkViewer() {
     timer.activeTimerMessage, timer.activeTimerMessageIndex, messages,
     averageChipstackMessage, summary?.averageChipstack ?? 0, timer.currentLevel,
   );
-  const viewerUrl = getViewerShareUrl(window.location);
+  const viewerUrl = getViewerShareUrl(window.location, tournamentId ?? tournament?.id);
   const viewerShare = !showNetworkViewerQr ? null : !viewerUrl ? (
     <p className="network-viewer-share-warning">
       Open the viewer using a network address to share it.
@@ -132,6 +154,16 @@ export default function NetworkViewer() {
       aria-label="Read-only tournament timer"
     >
       {status && <p className="network-viewer-status" role="status">{status}</p>}
+      {wakeLockWarning && (
+        <div className="network-viewer-status" role="status">
+          {wakeLockWarning.message}
+          {wakeLockWarning.canRetry && (
+            <button type="button" onClick={() => setWakeLockAttempt((attempt) => attempt + 1)}>
+              Retry keep awake
+            </button>
+          )}
+        </div>
+      )}
       {timer.timerFullscreenError && <p className="timer-fullscreen-error" role="alert">{timer.timerFullscreenError}</p>}
       {tournament && (
         <div className="active-structure-panel timer-panel-content">

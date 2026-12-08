@@ -523,6 +523,36 @@ export function createNextLevel(previousLevel, duration = "") {
   };
 }
 
+export function createLevelBefore(levels, index) {
+  const selected = levels[index];
+  const previous = levels.slice(0, index).reverse().find((level) => !level.isBreak);
+  const reference = selected.isBreak
+    ? previous ?? levels.slice(index + 1).find((level) => !level.isBreak)
+    : selected;
+
+  if (!reference) {
+    return createEmptyLevel();
+  }
+
+  let smallBlind;
+  if (selected.isBreak && previous) {
+    smallBlind = createNextLevel(reference).smallBlind;
+  } else {
+    const value = Number(reference.smallBlind);
+    const scale = value >= 10_000 ? 100 : value >= 1_000 ? 10 : 1;
+    const previousBlind = Number.isFinite(value)
+      ? [...curatedBlindValues].reverse().find((blind) => blind * scale < value)
+      : undefined;
+    smallBlind = previousBlind === undefined ? "" : previousBlind * scale;
+  }
+
+  return {
+    ...reference,
+    smallBlind,
+    bigBlind: smallBlind === "" ? "" : smallBlind * 2,
+  };
+}
+
 export function sortChips(chips) {
   return [...chips].sort((first, second) => {
     const firstDenomination =

@@ -1,0 +1,48 @@
+.network-app {
+  height: auto;
+  min-height: 100dvh;
+}
+
+.network-app-warning {
+  margin: 0 0 1rem;
+}
+
+.network-app [hidden] {
+  display: none;
+}
+
+.network-app .tournament-form-actions {
+  flex-wrap: wrap;
+}
+
+.network-app .settings-panel,
+.network-app .settings-section,
+.network-app .settings-level-change,
+.network-app .settings-countdown-warning {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.network-app .settings-panel code,
+.network-app .settings-directory-path {
+  overflow-wrap: anywhere;
+}
+
+.network-app .settings-switch {
+  max-width: 100%;
+}
+
+.network-app .settings-switch input {
+  flex-shrink: 0;
+}
+
+@media (max-width: 700px) {
+  .network-app .settings-volume-control {
+    flex-wrap: wrap;
+  }
+
+  .network-app .settings-panel .settings-sound-select,
+  .network-app .settings-panel .settings-countdown-warning-seconds {
+    width: 100%;
+  }
+}

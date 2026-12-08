@@ -47,6 +47,14 @@ function TournamentActionIcon({ name }) {
           <path d="M3 12h18M12 3c-3 3-3 15 0 18M12 3c3 3 3 15 0 18" />
         </>
       )}
+      {name === "director" && (
+        <>
+          <path d="M4 6h2m4 0h10M4 12h10m4 0h2M4 18h4m4 0h8" />
+          <circle cx="8" cy="6" r="2" />
+          <circle cx="16" cy="12" r="2" />
+          <circle cx="10" cy="18" r="2" />
+        </>
+      )}
       {name === "delete" && (
         <path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 3v7m4-7v7" />
       )}
@@ -63,6 +71,7 @@ export default function TournamentList({
   expandedTournamentId,
   loadingTournaments,
   onExportTournament,
+  onOpenDirector,
   onOpenViewer,
   onSetActive,
   saving,
@@ -143,6 +152,16 @@ export default function TournamentList({
                             onClick={() => onOpenViewer(tournament.id)}
                           >
                             <TournamentActionIcon name="browser" />
+                          </button>
+                          <button
+                            className="tournament-card-action"
+                            type="button"
+                            disabled={saving}
+                            aria-label={`Open tournament director for ${tournament.name}`}
+                            title="Open tournament director"
+                            onClick={() => onOpenDirector(tournament.id)}
+                          >
+                            <TournamentActionIcon name="director" />
                           </button>
                           <button
                             className="tournament-card-action tournament-card-delete"

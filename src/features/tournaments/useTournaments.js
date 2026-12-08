@@ -10,6 +10,7 @@ import {
   resizeParticipants,
 } from "../../domain/participants";
 import { getTournamentChanges } from "./tournamentChanges";
+import { createTournamentId } from "./tournamentId";
 
 function normalizeTournaments(tournaments) {
   return tournaments.map((tournament) => ({
@@ -402,7 +403,7 @@ export function useTournaments({ invokeCommand = invoke, now = Date.now, reconci
     }
 
     const copy = {
-      id: crypto.randomUUID(),
+      id: createTournamentId(),
       name: `Copy of ${source.name}`,
       startingChipstack: source.startingChipstack ?? null,
       rebuysAllowed: source.rebuysAllowed ?? false,

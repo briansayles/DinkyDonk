@@ -6,7 +6,7 @@ import {
   getCurrentOrLastLevel,
   getLevelDurationMs,
 } from "../../domain/tournament";
-import { playTimerAlarm } from "./timerAudio";
+import { playTimerAlarm, unlockViewerAudio } from "./timerAudio";
 
 export const TIMER_UPDATE_INTERVAL_MS = 250;
 const MAX_TIMER_CHIPS = 4;
@@ -275,7 +275,7 @@ export function useTimer({
   useEffect(() => {
     function updateFullscreenState() {
       setTimerIsFullscreen(
-        document.fullscreenElement === timerPanelRef.current,
+        timerPanelRef.current !== null && document.fullscreenElement === timerPanelRef.current,
       );
       if (document.fullscreenElement !== timerPanelRef.current) {
         fullscreenExitInProgressRef.current = false;
@@ -292,6 +292,7 @@ export function useTimer({
   useEffect(() => {
     if (
       activeTab !== "Timer" &&
+      timerPanelRef.current !== null &&
       document.fullscreenElement === timerPanelRef.current
     ) {
       document.exitFullscreen().catch((error) => {
@@ -370,12 +371,13 @@ export function useTimer({
   async function enableViewerAudio() {
     setViewerAudioError("");
     try {
-      if (!window.AudioContext) {
+      const AudioContextConstructor = window.AudioContext ?? window.webkitAudioContext;
+      if (!AudioContextConstructor) {
         throw new Error("The Web Audio API is not available.");
       }
-      const audioContext = audioContextRef.current ?? new window.AudioContext();
+      const audioContext = audioContextRef.current ?? new AudioContextConstructor();
       audioContextRef.current = audioContext;
-      if (audioContext.state === "suspended") await audioContext.resume();
+      await unlockViewerAudio(audioContext, window.speechSynthesis, window.SpeechSynthesisUtterance);
       if (audioContext.state !== "running") {
         throw new Error(`Audio context is ${audioContext.state}.`);
       }
@@ -471,6 +473,10 @@ export function useTimer({
       timerSettings.volume,
       sound,
       onComplete,
+      readOnly ? () => {
+        setViewerAudioEnabled(false);
+        setViewerAudioError("Sound was interrupted. Tap Enable sound to try again.");
+      } : undefined,
     );
   }
 

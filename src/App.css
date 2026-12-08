@@ -234,6 +234,8 @@
   display: flex;
   flex: 1;
   flex-direction: column;
+  position: relative;
+  isolation: isolate;
   min-height: 0;
   padding: 0.5rem 1rem;
   transition:
@@ -242,6 +244,17 @@
     padding 2s ease,
     border-radius 2s ease;
   border-color: #693340;
+  background: var(--app-green-background);
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.timer-tab-panel::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
   background-color: #fff2b3;
   background-image:
     radial-gradient(
@@ -255,8 +268,14 @@
       rgba(255, 255, 255, 0.04),
       rgba(0, 0, 0, 0.12)
     );
-  color: #fff;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  opacity: 0;
+  transition: opacity 1s ease;
+  animation: timer-panel-color-cycle 240s linear infinite paused;
+}
+
+.timer-tab-panel-active::before {
+  opacity: 1;
+  animation-play-state: running;
 }
 
 .timer-tab-panel.timer-cursor-hidden,
@@ -266,9 +285,7 @@
 
 .timer-tab-panel-active {
   color: #fff;
-  animation:
-    timer-panel-color-cycle 240s linear infinite,
-    timer-complementary-text-color-cycle 240s linear infinite;
+  animation: timer-complementary-text-color-cycle 240s linear infinite;
 }
 
 .timer-tab-panel-active :not(.timer-left-chips, .timer-left-chips *, .timer-fullscreen-error, .timer-payout-match) {
@@ -336,6 +353,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .timer-tab-panel::before {
+    transition: none;
+    animation: none;
+  }
+
   .timer-tab-panel-active {
     --timer-complementary-text-color: #fff;
     animation: none;
@@ -380,7 +402,6 @@
 
 .timer-tab-panel:not(.timer-tab-panel-active) {
   border-color: #236542;
-  background: var(--app-green-background);
   color: #fff;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }

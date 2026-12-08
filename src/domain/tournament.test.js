@@ -1,6 +1,23 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { chipStackMatchesStarting, createGuidedTournamentStructure, formatChipDenomination, formatChipNumber, formatChipStackTotal, getAggressivenessEvaluation, getCurrentLevel, getCurrentOrLastLevel, getEffectivePayouts, getLevelStatistics, getPayoutTimerMessage, getStartingBigBlindMultiple, getStructureSupportedPlayers, hasLargeLevelChange, hasSmallLevelChange, normalizeMaxPlayersPerTable, sortLevels, updateBustoutPayouts } from "./tournament.js";
+import { chipStackMatchesStarting, createGuidedTournamentStructure, createLevelBefore, formatChipDenomination, formatChipNumber, formatChipStackTotal, getAggressivenessEvaluation, getCurrentLevel, getCurrentOrLastLevel, getEffectivePayouts, getLevelStatistics, getPayoutTimerMessage, getStartingBigBlindMultiple, getStructureSupportedPlayers, hasLargeLevelChange, hasSmallLevelChange, normalizeMaxPlayersPerTable, sortLevels, updateBustoutPayouts } from "./tournament.js";
+
+test("inserting before blind levels uses the preceding curated value, including scale boundaries", () => {
+  const first = { duration: 15, smallBlind: 100, bigBlind: 200, ante: 25, isBreak: false };
+  const second = { duration: 20, smallBlind: 150, bigBlind: 300, ante: 50, isBreak: false };
+  assert.deepEqual(createLevelBefore([first, second], 1), { ...second, smallBlind: 100, bigBlind: 200 });
+  assert.deepEqual(createLevelBefore([{ ...first, smallBlind: 1000 }], 0), { ...first, smallBlind: 800, bigBlind: 1600 });
+  assert.deepEqual(createLevelBefore([{ ...first, smallBlind: 10000 }], 0), { ...first, smallBlind: 8000, bigBlind: 16000 });
+  assert.deepEqual(createLevelBefore([{ ...first, smallBlind: 1 }], 0), { ...first, smallBlind: "", bigBlind: "" });
+});
+
+test("inserting before breaks uses the next curated blind after the preceding level", () => {
+  const level = { duration: 15, smallBlind: 100, bigBlind: 200, ante: 25, isBreak: false };
+  const rest = { duration: 10, isBreak: true };
+  assert.deepEqual(createLevelBefore([level, rest, rest], 2), { ...level, smallBlind: 150, bigBlind: 300 });
+  assert.deepEqual(createLevelBefore([rest, level], 0), { ...level, smallBlind: 80, bigBlind: 160 });
+  assert.deepEqual(createLevelBefore([rest], 0), { duration: "", smallBlind: "", bigBlind: "", ante: "", isBreak: false });
+});
 
 test("guided setup retains only template chips at or above the selected denomination", () => {
   const chips = [

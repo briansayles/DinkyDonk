@@ -1,0 +1,27 @@
+.network-tournaments {
+  height: auto;
+  min-height: 100dvh;
+}
+
+.network-tournaments-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.network-tournaments-header h1 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.network-tournaments .tab-panel {
+  max-width: 90rem;
+  margin: 0 auto;
+}
+
+.network-tournaments .tournament-form-actions {
+  flex-wrap: wrap;
+}

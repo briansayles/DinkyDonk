@@ -21,6 +21,10 @@ body {
   text-align: center;
 }
 
+.network-viewer-status button {
+  margin-left: 0.5rem;
+}
+
 .network-viewer-summary {
   --network-viewer-row-gap: clamp(0.4rem, 1.5vh, 1.5rem);
   container-type: inline-size;

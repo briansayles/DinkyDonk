@@ -88,6 +88,10 @@ struct ViewerSnapshot {
 
 #[tauri::command]
 pub fn get_network_viewer_status(status: State<'_, ViewerStatus>) -> ViewerConnection {
+    viewer_connection(&status)
+}
+
+fn viewer_connection(status: &ViewerStatus) -> ViewerConnection {
     let Some(port) = status.port else {
         return ViewerConnection {
             urls: Vec::new(),
@@ -116,7 +120,15 @@ pub fn get_network_viewer_status(status: State<'_, ViewerStatus>) -> ViewerConne
     }
 }
 
-fn snapshot(app: &tauri::AppHandle) -> Result<ViewerSnapshot, String> {
+#[tauri::command]
+pub fn get_network_app_url(status: State<'_, ViewerStatus>) -> Result<String, String> {
+    let port = status.port.ok_or_else(|| {
+        status.error.clone().unwrap_or_else(|| "The network server is not running.".to_string())
+    })?;
+    Ok(format!("http://127.0.0.1:{port}/app"))
+}
+
+fn snapshot(app: &tauri::AppHandle, tournament_id: Option<&str>) -> Result<ViewerSnapshot, String> {
     let persistence = app.state::<PersistenceLock>();
     let _guard = persistence
         .0
@@ -127,10 +139,10 @@ fn snapshot(app: &tauri::AppHandle) -> Result<ViewerSnapshot, String> {
         .duration_since(UNIX_EPOCH)
         .map_err(|error| format!("Could not read system clock: {error}"))?
         .as_millis() as f64;
-    Ok(viewer_response(data, now))
+    Ok(viewer_response(data, now, tournament_id))
 }
 
-fn viewer_response(data: AppData, now: f64) -> ViewerSnapshot {
+fn viewer_response(data: AppData, now: f64, tournament_id: Option<&str>) -> ViewerSnapshot {
     let show_network_viewer_qr = data
         .timer_settings
         .as_ref()
@@ -149,7 +161,7 @@ fn viewer_response(data: AppData, now: f64) -> ViewerSnapshot {
             countdown_warning_speech_enabled: settings.countdown_warning_speech_enabled,
             countdown_warning_announcement: settings.countdown_warning_announcement.clone(),
         });
-    let tournament = viewer_snapshot(data, now);
+    let tournament = viewer_snapshot(data, now, tournament_id);
     ViewerSnapshot {
         tournament,
         show_network_viewer_qr,
@@ -157,11 +169,16 @@ fn viewer_response(data: AppData, now: f64) -> ViewerSnapshot {
     }
 }
 
-fn viewer_snapshot(data: AppData, now: f64) -> Option<ViewerTournament> {
+fn viewer_snapshot(
+    data: AppData,
+    now: f64,
+    tournament_id: Option<&str>,
+) -> Option<ViewerTournament> {
+    let selected_id = tournament_id.or(data.active_tournament_id.as_deref());
     let Some(tournament) = data
         .tournaments
         .into_iter()
-        .find(|tournament| Some(&tournament.id) == data.active_tournament_id.as_ref())
+        .find(|tournament| Some(tournament.id.as_str()) == selected_id)
     else {
         return None;
     };
@@ -237,6 +254,129 @@ struct DirectorVolume {
     volume: f64,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ManagerUpdate {
+    changes: Vec<storage::TournamentChange>,
+    active_change: Option<storage::ActiveTournamentChange>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ManagerReconcile {
+    expected_tournaments: Vec<Tournament>,
+    bustout_payouts: Vec<Vec<Option<f64>>>,
+}
+
+#[derive(Deserialize)]
+struct AppSettingsUpdate {
+    expected: Option<TimerSettings>,
+    settings: TimerSettings,
+}
+
+fn execute_app_settings(
+    connection: &mut rusqlite::Connection,
+    method: &Method,
+    body: &[u8],
+) -> Result<Vec<u8>, (u16, String)> {
+    match method {
+        &Method::Get => {
+            let settings = storage::load(connection).map_err(|e| (500, e))?.timer_settings;
+            serde_json::to_vec(&settings).map_err(|e| (500, e.to_string()))
+        }
+        &Method::Post => {
+            let update: AppSettingsUpdate = serde_json::from_slice(body)
+                .map_err(|e| (400, format!("Invalid request: {e}")))?;
+            let settings = &update.settings;
+            let sounds = ["single-ding", "double-ding", "triple-ding", "alarm-clock",
+                "hockey-horn", "train-whistle", "ship-horn", "off"];
+            if !sounds.contains(&settings.alarm_sound.as_str())
+                || !sounds.contains(&settings.countdown_warning_sound.as_str())
+                || !settings.volume.is_finite() || !(0.0..=1.0).contains(&settings.volume)
+                || !settings.announcement_speed.is_finite()
+                || !(0.5..=2.0).contains(&settings.announcement_speed)
+                || !(1..=3600).contains(&settings.countdown_warning_seconds)
+            {
+                return Err((400, "Invalid timer settings.".into()));
+            }
+            storage::update_timer_settings(connection, &update.expected, settings)
+                .map_err(|e| (if e.starts_with("Conflict:") { 409 } else { 500 }, e))?;
+            Ok(b"null".to_vec())
+        }
+        _ => Err((405, "Method not allowed.".into())),
+    }
+}
+
+fn app_settings(
+    app: &tauri::AppHandle,
+    method: &Method,
+    body: &[u8],
+) -> Result<Vec<u8>, (u16, String)> {
+    let persistence = app.state::<PersistenceLock>();
+    let _guard = persistence.0.lock().map_err(|e| (500, format!("Could not lock app data: {e}")))?;
+    let mut connection =
+        storage::open(&database_path(app).map_err(|e| (500, e))?).map_err(|e| (500, e))?;
+    execute_app_settings(&mut connection, method, body)
+}
+
+fn execute_manager(
+    connection: &mut rusqlite::Connection,
+    path: &str,
+    method: &Method,
+    body: &[u8],
+) -> Result<Vec<u8>, (u16, String)> {
+    let encode = |value| serde_json::to_vec(&value).map_err(|e| (500, e.to_string()));
+    match (path, method) {
+        ("/api/tournaments", &Method::Get) => {
+            let data = storage::load(connection).map_err(|e| (500, e))?;
+            encode(serde_json::json!({
+                "tournaments": data.tournaments,
+                "activeTournamentId": data.active_tournament_id,
+            }))
+        }
+        ("/api/tournaments", &Method::Post) => {
+            let update: ManagerUpdate =
+                serde_json::from_slice(body).map_err(|e| (400, format!("Invalid request: {e}")))?;
+            let saved =
+                storage::apply_changes(connection, &update.changes, update.active_change.as_ref())
+                    .map_err(|e| (if e.starts_with("Conflict:") { 409 } else { 500 }, e))?;
+            serde_json::to_vec(&saved).map_err(|e| (500, e.to_string()))
+        }
+        ("/api/tournaments/reconcile", &Method::Post) => {
+            let update: ManagerReconcile =
+                serde_json::from_slice(body).map_err(|e| (400, format!("Invalid request: {e}")))?;
+            let saved = storage::reconcile(
+                connection,
+                &update.expected_tournaments,
+                &update.bustout_payouts,
+            )
+            .map_err(|e| (500, e))?;
+            encode(serde_json::json!(saved))
+        }
+        ("/api/tournaments/default", &Method::Get) => {
+            serde_json::to_vec(&crate::default_tournament_structure())
+                .map_err(|e| (500, e.to_string()))
+        }
+        _ => Err((405, "Method not allowed.".into())),
+    }
+}
+
+fn manager_response(
+    app: &tauri::AppHandle,
+    path: &str,
+    method: &Method,
+    body: &[u8],
+) -> Result<Vec<u8>, (u16, String)> {
+    let persistence = app.state::<PersistenceLock>();
+    let _guard = persistence
+        .0
+        .lock()
+        .map_err(|e| (500, format!("Could not lock app data: {e}")))?;
+    let mut connection =
+        storage::open(&database_path(app).map_err(|e| (500, e))?).map_err(|e| (500, e))?;
+    execute_manager(&mut connection, path, method, body)
+}
+
 fn director_settings(
     app: &tauri::AppHandle,
     method: &Method,
@@ -289,15 +429,21 @@ fn execute_director_settings(
     serde_json::to_vec(&settings).map_err(|e| (500, e.to_string()))
 }
 
-fn director_data(data: AppData) -> TournamentData {
-    let active = data.active_tournament_id;
+fn director_data(data: AppData, tournament_id: Option<&str>) -> TournamentData {
+    let selected = tournament_id
+        .map(str::to_owned)
+        .or(data.active_tournament_id);
     let tournaments: Vec<_> = data
         .tournaments
         .into_iter()
-        .filter(|t| Some(&t.id) == active.as_ref())
+        .filter(|t| Some(&t.id) == selected.as_ref())
         .collect();
     TournamentData {
-        active_tournament_id: if tournaments.is_empty() { None } else { active },
+        active_tournament_id: if tournaments.is_empty() {
+            None
+        } else {
+            selected
+        },
         tournaments,
     }
 }
@@ -362,6 +508,7 @@ fn director_response(
     app: &tauri::AppHandle,
     method: &Method,
     body: &[u8],
+    tournament_id: Option<&str>,
 ) -> Result<Vec<u8>, (u16, String)> {
     let persistence = app.state::<PersistenceLock>();
     let _guard = persistence
@@ -370,21 +517,31 @@ fn director_response(
         .map_err(|e| (500, format!("Could not lock app data: {e}")))?;
     let mut connection =
         storage::open(&database_path(app).map_err(|e| (500, e))?).map_err(|e| (500, e))?;
-    execute_director(&mut connection, method, body)
+    execute_director(&mut connection, method, body, tournament_id)
 }
 
 fn execute_director(
     connection: &mut rusqlite::Connection,
     method: &Method,
     body: &[u8],
+    tournament_id: Option<&str>,
 ) -> Result<Vec<u8>, (u16, String)> {
     let data = if method == &Method::Get {
-        director_data(storage::load(connection).map_err(|e| (500, e))?)
+        director_data(
+            storage::load(connection).map_err(|e| (500, e))?,
+            tournament_id,
+        )
     } else {
         let update: DirectorUpdate =
             serde_json::from_slice(body).map_err(|e| (400, format!("Invalid request: {e}")))?;
         validate_director_update(&update).map_err(|e| (400, e))?;
         let id = update.expected.id.clone();
+        if tournament_id.is_some_and(|selected| selected != id) {
+            return Err((
+                400,
+                "Tournament ID does not match the requested tournament.".into(),
+            ));
+        }
         let active = storage::ActiveTournamentChange {
             expected: Some(id.clone()),
             value: Some(id),
@@ -395,14 +552,21 @@ fn execute_director(
                 expected: update.expected,
                 tournament: update.tournament,
             }],
-            Some(&active),
+            if tournament_id.is_some() {
+                None
+            } else {
+                Some(&active)
+            },
         )
         .map_err(|e| (if e.starts_with("Conflict:") { 409 } else { 500 }, e))?;
-        director_data(AppData {
-            tournaments: saved.tournaments,
-            active_tournament_id: saved.active_tournament_id,
-            timer_settings: None,
-        })
+        director_data(
+            AppData {
+                tournaments: saved.tournaments,
+                active_tournament_id: saved.active_tournament_id,
+                timer_settings: None,
+            },
+            tournament_id,
+        )
     };
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -410,6 +574,17 @@ fn execute_director(
         .as_millis() as u64;
     serde_json::to_vec(&serde_json::json!({ "data": data, "hostTime": now }))
         .map_err(|e| (500, e.to_string()))
+}
+
+fn requested_tournament(url: &str) -> Result<Option<String>, String> {
+    let url = tauri::Url::parse(&format!("http://localhost{url}"))
+        .map_err(|_| "Invalid request URL.".to_string())?;
+    let mut ids = url.query_pairs().filter(|(key, _)| key == "tournament");
+    let id = ids.next().map(|(_, value)| value.into_owned());
+    if ids.next().is_some() || id.as_deref() == Some("") {
+        return Err("Invalid tournament ID.".into());
+    }
+    Ok(id)
 }
 
 fn director_host_allowed(host: &str, port: u16) -> bool {
@@ -494,10 +669,10 @@ fn handle_director_request(
                 Ok(body) => response(200, "application/json; charset=utf-8", body),
                 Err((status, error)) => {
                     if status >= 500 {
-                        eprintln!("Tournament director: {error}");
+                        eprintln!("Network app: {error}");
                     }
                     let message = if status >= 500 {
-                        "Could not update tournament"
+                        "Could not complete the network request"
                     } else {
                         &error
                     };
@@ -511,13 +686,13 @@ fn handle_director_request(
         }
     };
     if let Err(error) = request.respond(result) {
-        eprintln!("Tournament director: could not send response: {error}");
+        eprintln!("Network app: could not send response: {error}");
     }
 }
 
 fn handle_request(
     request: tiny_http::Request,
-    load_snapshot: impl FnOnce() -> Result<ViewerSnapshot, String>,
+    load_snapshot: impl FnOnce(Option<&str>) -> Result<ViewerSnapshot, String>,
     load_asset: impl FnOnce(&str) -> Option<Vec<u8>>,
 ) {
     let result = if request.method() != &Method::Get {
@@ -528,19 +703,22 @@ fn handle_request(
         )
     } else {
         match request.url().split('?').next().unwrap_or("") {
-            "/api/timer" => match load_snapshot().and_then(|value| {
-                serde_json::to_vec(&value)
-                    .map_err(|error| format!("Could not encode timer: {error}"))
-            }) {
-                Ok(body) => response(200, "application/json; charset=utf-8", body),
-                Err(error) => {
-                    eprintln!("Network viewer: {error}");
-                    response(
-                        500,
-                        "text/plain; charset=utf-8",
-                        b"Could not load the timer".to_vec(),
-                    )
-                }
+            "/api/timer" => match requested_tournament(request.url()) {
+                Err(error) => response(400, "text/plain; charset=utf-8", error.into_bytes()),
+                Ok(id) => match load_snapshot(id.as_deref()).and_then(|value| {
+                    serde_json::to_vec(&value)
+                        .map_err(|error| format!("Could not encode timer: {error}"))
+                }) {
+                    Ok(body) => response(200, "application/json; charset=utf-8", body),
+                    Err(error) => {
+                        eprintln!("Network viewer: {error}");
+                        response(
+                            500,
+                            "text/plain; charset=utf-8",
+                            b"Could not load the timer".to_vec(),
+                        )
+                    }
+                },
             },
             path => match viewer_asset(path).and_then(|(asset, content_type)| {
                 load_asset(asset).map(|body| response(200, content_type, body))
@@ -559,10 +737,31 @@ fn viewer_asset(path: &str) -> Option<(&str, &'static str)> {
     match path {
         "/" => Some(("network-viewer.html", "text/html; charset=utf-8")),
         "/td" | "/td/" => Some(("td.html", "text/html; charset=utf-8")),
-        "/dinkydonk_logo_transparent_edges.png" | "/DinkyDonk_QR_Code.png" | "/qr-code.png" => {
-            Some((&path[1..], "image/png"))
+        "/app" | "/app/" => Some(("app.html", "text/html; charset=utf-8")),
+        "/tournaments" | "/tournaments/" => Some(("tournaments.html", "text/html; charset=utf-8")),
+        "/favicon.ico" => Some(("favicon.ico", "image/x-icon")),
+        "/dinkydonk_logo_transparent_edges.png" | "/dinkydonk-logo.png" |
+        "/DinkyDonk_QR_Code.png" | "/qr-code.png" | "/tauri.svg" |
+        "/react.svg" | "/vite.svg" => {
+            Some((&path[1..], if path.ends_with(".svg") { "image/svg+xml" } else { "image/png" }))
         }
         _ => {
+            if let Some(tournament_path) = path.strip_prefix("/tournament/") {
+                let mut parts = tournament_path.split('/');
+                let id = parts.next()?;
+                if id.is_empty() || id == "." || id == ".." {
+                    return None;
+                }
+                return match (parts.next(), parts.next()) {
+                    (None | Some(""), None) => {
+                        Some(("network-viewer.html", "text/html; charset=utf-8"))
+                    }
+                    (Some("td"), None | Some("")) if parts.next().is_none() => {
+                        Some(("td.html", "text/html; charset=utf-8"))
+                    }
+                    _ => None,
+                };
+            }
             let filename = path.strip_prefix("/assets/")?;
             if filename.is_empty()
                 || !filename
@@ -605,10 +804,38 @@ pub fn start(app: tauri::AppHandle) -> ViewerStatus {
         .spawn(move || {
             for request in server.incoming_requests() {
                 let path = request.url().split('?').next().unwrap_or("").to_string();
+                if path == "/api/app/settings" || path == "/api/app/info" {
+                    handle_director_request(request, port, |method, body| {
+                        if path == "/api/app/settings" {
+                            app_settings(&app, method, body)
+                        } else if method != &Method::Get {
+                            Err((405, "Method not allowed.".into()))
+                        } else {
+                            let connection = viewer_connection(&app.state::<ViewerStatus>());
+                            let path = database_path(&app).map_err(|e| (500, e))?;
+                            serde_json::to_vec(&serde_json::json!({
+                                "connection": connection,
+                                "databasePath": path.to_string_lossy(),
+                            })).map_err(|e| (500, e.to_string()))
+                        }
+                    });
+                    continue;
+                }
+                if matches!(
+                    path.as_str(),
+                    "/api/tournaments" | "/api/tournaments/default" | "/api/tournaments/reconcile"
+                ) {
+                    handle_director_request(request, port, |method, body| {
+                        manager_response(&app, &path, method, body)
+                    });
+                    continue;
+                }
                 if path == "/api/td" || path == "/api/td/settings" {
+                    let tournament_id = requested_tournament(request.url());
                     handle_director_request(request, port, |method, body| {
                         if path == "/api/td" {
-                            director_response(&app, method, body)
+                            let id = tournament_id.map_err(|error| (400, error))?;
+                            director_response(&app, method, body, id.as_deref())
                         } else {
                             director_settings(&app, method, body)
                         }
@@ -617,7 +844,7 @@ pub fn start(app: tauri::AppHandle) -> ViewerStatus {
                 }
                 handle_request(
                     request,
-                    || snapshot(&app),
+                    |id| snapshot(&app, id),
                     |path| {
                         let resolver = app.asset_resolver();
                         #[cfg(not(dev))]
@@ -660,6 +887,230 @@ mod tests {
     }
 
     #[test]
+    fn network_settings_are_validated_and_conflict_checked() {
+        let mut connection = storage::open(std::path::Path::new(":memory:")).unwrap();
+        let original = execute_app_settings(&mut connection, &Method::Get, &[]).unwrap();
+        assert_eq!(original, b"null");
+        let mut settings = serde_json::json!({
+            "alarmSound": "triple-ding",
+            "volume": 0.5,
+            "spokenAnnouncementEnabled": true,
+            "announcementSpeed": 1.0,
+            "countdownWarningSeconds": 10,
+            "countdownWarningSound": "single-ding",
+            "countdownWarningSpeechEnabled": false,
+            "countdownWarningAnnouncement": "{seconds} seconds remaining.",
+            "announcement": "The blinds are now {smallBlind} and {bigBlind}.",
+            "showNetworkViewerQr": true
+        });
+        let body = serde_json::to_vec(&serde_json::json!({ "expected": null, "settings": settings })).unwrap();
+        execute_app_settings(&mut connection, &Method::Post, &body).unwrap();
+        let loaded: serde_json::Value = serde_json::from_slice(
+            &execute_app_settings(&mut connection, &Method::Get, &[]).unwrap(),
+        ).unwrap();
+        assert_eq!(loaded, settings);
+        assert_eq!(execute_app_settings(&mut connection, &Method::Post, &body).unwrap_err().0, 409);
+
+        settings["volume"] = 2.0.into();
+        let invalid = serde_json::to_vec(&serde_json::json!({ "expected": loaded, "settings": settings })).unwrap();
+        assert_eq!(execute_app_settings(&mut connection, &Method::Post, &invalid).unwrap_err().0, 400);
+        settings["volume"] = 0.4.into();
+        settings["countdownWarningSound"] = "invalid".into();
+        let invalid = serde_json::to_vec(&serde_json::json!({ "expected": loaded, "settings": settings })).unwrap();
+        assert_eq!(execute_app_settings(&mut connection, &Method::Post, &invalid).unwrap_err().0, 400);
+        settings["countdownWarningSound"] = "single-ding".into();
+        let valid = serde_json::to_vec(&serde_json::json!({ "expected": loaded, "settings": settings })).unwrap();
+        execute_app_settings(&mut connection, &Method::Post, &valid).unwrap();
+        assert_eq!(storage::load(&mut connection).unwrap().timer_settings.unwrap().volume, 0.4);
+    }
+
+    #[test]
+    fn manager_supports_conflict_checked_create_edit_activate_and_delete() {
+        let mut connection = storage::open(std::path::Path::new(":memory:")).unwrap();
+        let template = execute_manager(
+            &mut connection,
+            "/api/tournaments/default",
+            &Method::Get,
+            &[],
+        )
+        .unwrap();
+        let mut tournament: serde_json::Value = serde_json::from_slice(&template).unwrap();
+        tournament["id"] = "remote".into();
+        let create = serde_json::to_vec(&serde_json::json!({
+            "changes": [{ "kind": "create", "tournament": tournament }],
+            "activeChange": null
+        }))
+        .unwrap();
+        execute_manager(&mut connection, "/api/tournaments", &Method::Post, &create).unwrap();
+        assert_eq!(
+            execute_manager(&mut connection, "/api/tournaments", &Method::Post, &create)
+                .unwrap_err()
+                .0,
+            409
+        );
+
+        let data = execute_manager(&mut connection, "/api/tournaments", &Method::Get, &[]).unwrap();
+        let data: serde_json::Value = serde_json::from_slice(&data).unwrap();
+        let expected = data["tournaments"][0].clone();
+        let mut updated = expected.clone();
+        updated["name"] = "Edited remotely".into();
+        let edit = serde_json::to_vec(&serde_json::json!({
+            "changes": [{ "kind": "update", "expected": expected, "tournament": updated }],
+            "activeChange": { "expected": null, "value": "remote" }
+        }))
+        .unwrap();
+        let saved =
+            execute_manager(&mut connection, "/api/tournaments", &Method::Post, &edit).unwrap();
+        let saved: serde_json::Value = serde_json::from_slice(&saved).unwrap();
+        assert_eq!(saved["activeTournamentId"], "remote");
+        assert_eq!(saved["tournaments"][0]["name"], "Edited remotely");
+        assert_eq!(
+            execute_manager(&mut connection, "/api/tournaments", &Method::Post, &edit)
+                .unwrap_err()
+                .0,
+            409
+        );
+
+        let delete = serde_json::to_vec(&serde_json::json!({
+            "changes": [{ "kind": "delete", "expected": saved["tournaments"][0] }],
+            "activeChange": { "expected": "remote", "value": null }
+        }))
+        .unwrap();
+        let saved =
+            execute_manager(&mut connection, "/api/tournaments", &Method::Post, &delete).unwrap();
+        let saved: serde_json::Value = serde_json::from_slice(&saved).unwrap();
+        assert!(saved["tournaments"].as_array().unwrap().is_empty());
+        assert!(saved["activeTournamentId"].is_null());
+        assert_eq!(
+            execute_manager(
+                &mut connection,
+                "/api/tournaments/default",
+                &Method::Post,
+                &[]
+            )
+            .unwrap_err()
+            .0,
+            405
+        );
+    }
+
+    #[test]
+    fn tournament_query_ids_are_decoded_and_unambiguous() {
+        assert_eq!(requested_tournament("/api/timer").unwrap(), None);
+        assert_eq!(
+            requested_tournament("/api/timer?tournament=one%2Ftwo%20three").unwrap(),
+            Some("one/two three".into())
+        );
+        assert!(requested_tournament("/api/timer?tournament=").is_err());
+        assert!(requested_tournament("/api/timer?tournament=one&tournament=two").is_err());
+    }
+
+    #[test]
+    fn scoped_viewer_and_director_target_an_inactive_tournament() {
+        let mut connection = storage::open(std::path::Path::new(":memory:")).unwrap();
+        let initial = fixture_data();
+        let active = &initial.tournaments[0];
+        let mut other: Tournament =
+            serde_json::from_value(serde_json::to_value(active).unwrap()).unwrap();
+        other.id = "other".into();
+        other.name = "Other tournament".into();
+        storage::apply_changes(
+            &mut connection,
+            &[
+                storage::TournamentChange::Create {
+                    tournament: serde_json::from_value(serde_json::to_value(active).unwrap())
+                        .unwrap(),
+                },
+                storage::TournamentChange::Create { tournament: other },
+            ],
+            Some(&storage::ActiveTournamentChange {
+                expected: None,
+                value: Some(active.id.clone()),
+            }),
+        )
+        .unwrap();
+
+        let data = storage::load(&mut connection).unwrap();
+        assert_eq!(
+            viewer_snapshot(data, 0.0, Some("other")).unwrap().name,
+            "Other tournament"
+        );
+        let data = storage::load(&mut connection).unwrap();
+        assert!(viewer_snapshot(data, 0.0, Some("missing")).is_none());
+        let response = execute_director(&mut connection, &Method::Get, &[], Some("other")).unwrap();
+        let response: serde_json::Value = serde_json::from_slice(&response).unwrap();
+        assert_eq!(response["data"]["activeTournamentId"], "other");
+        let expected = response["data"]["tournaments"][0].clone();
+        let mut updated = expected.clone();
+        updated["otherChipstack"] = 500.into();
+        let body =
+            serde_json::to_vec(&serde_json::json!({ "expected": expected, "tournament": updated }))
+                .unwrap();
+        assert_eq!(
+            execute_director(&mut connection, &Method::Post, &body, Some("missing"))
+                .unwrap_err()
+                .0,
+            400
+        );
+        execute_director(&mut connection, &Method::Post, &body, Some("other")).unwrap();
+        assert_eq!(
+            execute_director(&mut connection, &Method::Post, &body, Some("other"))
+                .unwrap_err()
+                .0,
+            409
+        );
+        let saved = storage::load(&mut connection).unwrap();
+        assert_eq!(
+            saved.active_tournament_id.as_deref(),
+            Some(active.id.as_str())
+        );
+        assert_eq!(
+            saved
+                .tournaments
+                .iter()
+                .find(|t| t.id == "other")
+                .unwrap()
+                .other_chipstack,
+            500.0
+        );
+        storage::apply_changes(
+            &mut connection,
+            &[],
+            Some(&storage::ActiveTournamentChange {
+                expected: Some(active.id.clone()),
+                value: None,
+            }),
+        )
+        .unwrap();
+        let response = execute_director(&mut connection, &Method::Get, &[], Some("other")).unwrap();
+        let response: serde_json::Value = serde_json::from_slice(&response).unwrap();
+        assert_eq!(response["data"]["tournaments"][0]["otherChipstack"], 500.0);
+        let other: Tournament =
+            serde_json::from_value(response["data"]["tournaments"][0].clone()).unwrap();
+        storage::apply_changes(
+            &mut connection,
+            &[storage::TournamentChange::Delete { expected: other }],
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            execute_director(&mut connection, &Method::Post, &body, Some("other"))
+                .unwrap_err()
+                .0,
+            409
+        );
+        let missing = execute_director(&mut connection, &Method::Get, &[], Some("other")).unwrap();
+        let missing: serde_json::Value = serde_json::from_slice(&missing).unwrap();
+        assert!(missing["data"]["activeTournamentId"].is_null());
+        assert!(
+            missing["data"]["tournaments"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
     fn director_updates_are_conflict_checked_and_limited_to_controls() {
         let mut connection = storage::open(std::path::Path::new(":memory:")).unwrap();
         let initial = fixture_data();
@@ -681,11 +1132,11 @@ mod tests {
         let body =
             serde_json::to_vec(&serde_json::json!({ "expected": expected, "tournament": updated }))
                 .unwrap();
-        let result = execute_director(&mut connection, &Method::Post, &body).unwrap();
+        let result = execute_director(&mut connection, &Method::Post, &body, None).unwrap();
         let saved: serde_json::Value = serde_json::from_slice(&result).unwrap();
         assert_eq!(saved["data"]["tournaments"][0]["otherChipstack"], 500.0);
         assert_eq!(
-            execute_director(&mut connection, &Method::Post, &body)
+            execute_director(&mut connection, &Method::Post, &body, None)
                 .unwrap_err()
                 .0,
             409
@@ -699,7 +1150,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            execute_director(&mut connection, &Method::Post, &body)
+            execute_director(&mut connection, &Method::Post, &body, None)
                 .unwrap_err()
                 .0,
             400
@@ -725,7 +1176,7 @@ mod tests {
             serde_json::to_vec(&serde_json::json!({ "expected": current, "tournament": next }))
                 .unwrap();
         assert_eq!(
-            execute_director(&mut connection, &Method::Post, &body)
+            execute_director(&mut connection, &Method::Post, &body, None)
                 .unwrap_err()
                 .0,
             409
@@ -766,16 +1217,26 @@ mod tests {
             .unwrap()
         };
         assert_eq!(
-            execute_director(&mut connection, &Method::Post, &request(&expected, &next))
-                .unwrap_err()
-                .0,
+            execute_director(
+                &mut connection,
+                &Method::Post,
+                &request(&expected, &next),
+                None
+            )
+            .unwrap_err()
+            .0,
             400
         );
         for participant in next["buyins"].as_array_mut().unwrap() {
             participant["timestamp"] = 1235.into();
         }
-        let saved =
-            execute_director(&mut connection, &Method::Post, &request(&expected, &next)).unwrap();
+        let saved = execute_director(
+            &mut connection,
+            &Method::Post,
+            &request(&expected, &next),
+            None,
+        )
+        .unwrap();
         let saved: serde_json::Value = serde_json::from_slice(&saved).unwrap();
         let expected = &saved["data"]["tournaments"][0];
         let mut next = expected.clone();
@@ -783,7 +1244,13 @@ mod tests {
             "name": "Unnamed", "timestamp": 1236, "blinds": null,
             "elapsedSeconds": 0, "place": 3, "pointsEarned": null, "payout": null
         }]);
-        execute_director(&mut connection, &Method::Post, &request(expected, &next)).unwrap();
+        execute_director(
+            &mut connection,
+            &Method::Post,
+            &request(expected, &next),
+            None,
+        )
+        .unwrap();
         let stored = storage::load(&mut connection).unwrap();
         assert_eq!(stored.tournaments[0].buyins.len(), 3);
         assert_eq!(stored.tournaments[0].bustouts.len(), 1);
@@ -854,7 +1321,24 @@ mod tests {
     #[test]
     fn director_page_is_routable() {
         assert_eq!(viewer_asset("/td").unwrap().0, "td.html");
+        assert_eq!(viewer_asset("/app").unwrap().0, "app.html");
+        assert_eq!(viewer_asset("/app/").unwrap().0, "app.html");
+        assert_eq!(viewer_asset("/react.svg").unwrap().1, "image/svg+xml");
         assert_eq!(viewer_asset("/td/").unwrap().0, "td.html");
+        assert_eq!(
+            viewer_asset("/tournament/abc").unwrap().0,
+            "network-viewer.html"
+        );
+        assert_eq!(
+            viewer_asset("/tournament/abc/").unwrap().0,
+            "network-viewer.html"
+        );
+        assert_eq!(viewer_asset("/tournament/abc/td").unwrap().0, "td.html");
+        assert_eq!(viewer_asset("/tournament/abc/td/").unwrap().0, "td.html");
+        assert!(viewer_asset("/tournament/abc/other").is_none());
+        assert!(viewer_asset("/tournament/../td").is_none());
+        assert_eq!(viewer_asset("/tournaments").unwrap().0, "tournaments.html");
+        assert_eq!(viewer_asset("/tournaments/").unwrap().0, "tournaments.html");
     }
 
     #[test]
@@ -901,7 +1385,7 @@ mod tests {
                 name: "private participant".to_string(),
                 timestamp: 123,
             });
-        let snapshot = viewer_snapshot(data, 13_000.0).unwrap();
+        let snapshot = viewer_snapshot(data, 13_000.0, None).unwrap();
         assert_eq!(snapshot.elapsed_ms, 5_000.0);
         assert!(snapshot.running);
         let json = serde_json::to_value(snapshot).unwrap();
@@ -916,13 +1400,13 @@ mod tests {
         data.tournaments[0].timer_elapsed_ms = Some(2_000.0);
         data.tournaments[0].timer_started_at = Some(10_000.0);
         data.tournaments[0].timer_is_running = false;
-        let snapshot = viewer_snapshot(data, 13_000.0).unwrap();
+        let snapshot = viewer_snapshot(data, 13_000.0, None).unwrap();
         assert_eq!(snapshot.elapsed_ms, 2_000.0);
         assert!(!snapshot.running);
 
         let mut data = fixture_data();
         data.active_tournament_id = None;
-        assert!(viewer_snapshot(data, 13_000.0).is_none());
+        assert!(viewer_snapshot(data, 13_000.0, None).is_none());
     }
 
     #[test]
@@ -938,7 +1422,7 @@ mod tests {
             }))
             .unwrap(),
         );
-        let snapshot = serde_json::to_value(viewer_response(data, 13_000.0)).unwrap();
+        let snapshot = serde_json::to_value(viewer_response(data, 13_000.0, None)).unwrap();
         let audio = &snapshot["audioSettings"];
         assert_eq!(audio["alarmSound"], "ship-horn");
         assert_eq!(audio["spokenAnnouncementEnabled"], false);
@@ -952,12 +1436,12 @@ mod tests {
         let server = Server::http((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let address = server.server_addr().to_ip().unwrap();
         let worker = std::thread::spawn(move || {
-            for index in 0..9 {
+            for index in 0..15 {
                 let request = server.recv().unwrap();
                 handle_request(
                     request,
-                    || match index {
-                        6 => Ok(viewer_response(fixture_data(), 13_000.0)),
+                    |id| match index {
+                        6 => Ok(viewer_response(fixture_data(), 13_000.0, None)),
                         7 => {
                             let mut data = fixture_data();
                             data.active_tournament_id = None;
@@ -967,12 +1451,20 @@ mod tests {
                                 }))
                                 .unwrap(),
                             );
-                            Ok(viewer_response(data, 13_000.0))
+                            Ok(viewer_response(data, 13_000.0, None))
+                        }
+                        9 => {
+                            let mut data = fixture_data();
+                            data.active_tournament_id = None;
+                            Ok(viewer_response(data, 13_000.0, id))
                         }
                         _ => Err("private file path".to_string()),
                     },
                     |path| match path {
                         "network-viewer.html" => Some(b"viewer entry".to_vec()),
+                        "td.html" => Some(b"director entry".to_vec()),
+                        "tournaments.html" => Some(b"manager entry".to_vec()),
+                        "favicon.ico" => Some(b"icon".to_vec()),
                         "assets/viewer-abc.js" | "assets/viewer-abc.css" | "qr-code.png" => {
                             Some(Vec::new())
                         }
@@ -1019,6 +1511,33 @@ mod tests {
         let error = request(address, "GET", "/api/timer");
         assert!(error.starts_with("HTTP/1.1 500"));
         assert!(!error.contains("private file path"));
+        let scoped = request(
+            address,
+            "GET",
+            &format!("/api/timer?tournament={}", crate::DEFAULT_TOURNAMENT_ID),
+        );
+        assert!(scoped.starts_with("HTTP/1.1 200"));
+        assert!(scoped.contains("\"name\":\"DinkyDonk Default Tournament\""));
+        assert!(
+            request(address, "GET", "/api/timer?tournament=one&tournament=two")
+                .starts_with("HTTP/1.1 400")
+        );
+        let icon = request(address, "GET", "/favicon.ico");
+        assert!(icon.starts_with("HTTP/1.1 200"));
+        assert!(
+            icon.to_ascii_lowercase()
+                .contains("content-type: image/x-icon")
+        );
+        assert!(icon.ends_with("icon"));
+        let scoped_viewer = request(address, "GET", "/tournament/example");
+        assert!(scoped_viewer.starts_with("HTTP/1.1 200"));
+        assert!(scoped_viewer.contains("viewer entry"));
+        let scoped_director = request(address, "GET", "/tournament/example/td");
+        assert!(scoped_director.starts_with("HTTP/1.1 200"));
+        assert!(scoped_director.contains("director entry"));
+        let manager = request(address, "GET", "/tournaments");
+        assert!(manager.starts_with("HTTP/1.1 200"));
+        assert!(manager.contains("manager entry"));
         worker.join().unwrap();
     }
 
@@ -1027,11 +1546,12 @@ mod tests {
     fn packaged_viewer_and_its_referenced_assets_are_embedded() {
         let context: tauri::Context<tauri::Wry> = tauri::generate_context!();
         let assets = context.assets();
-        for page in ["network-viewer.html", "td.html"] {
+        for page in ["network-viewer.html", "td.html", "tournaments.html", "app.html"] {
             let html = assets
                 .get(&page.into())
                 .expect("network HTML must be embedded");
             let html = std::str::from_utf8(&html).unwrap();
+            assert!(html.contains("href=\"/favicon.ico\""));
             let paths: Vec<_> = html
                 .split('"')
                 .filter(|part| part.starts_with("/assets/"))
@@ -1047,6 +1567,11 @@ mod tests {
             "/dinkydonk_logo_transparent_edges.png",
             "/DinkyDonk_QR_Code.png",
             "/qr-code.png",
+            "/favicon.ico",
+            "/dinkydonk-logo.png",
+            "/tauri.svg",
+            "/react.svg",
+            "/vite.svg",
         ] {
             let (asset, _) = viewer_asset(path).expect("viewer asset must be routable");
             assert!(assets.get(&asset.into()).is_some(), "missing {asset}");

@@ -1,4 +1,40 @@
-export function getViewerShareUrl({ hostname, origin, pathname }) {
+export function getTournamentUrl(path, tournamentId) {
+  if (tournamentId === null || tournamentId === undefined) return path;
+  return `${path}?${new URLSearchParams({ tournament: tournamentId })}`;
+}
+
+export function getTournamentPageUrl(base, tournamentId, director = false) {
+  const root = base.replace(/\/+$/, "");
+  const path = tournamentId == null
+    ? ""
+    : `/tournament/${encodeURIComponent(tournamentId)}`;
+  return `${root}${path}${director ? "/td" : path ? "" : "/"}`;
+}
+
+export function getTimerWindowName(tournamentId) {
+  return `dinkydonk-timer-${tournamentId ?? "active"}`;
+}
+
+export function openTournamentPageInNewTab(browser, tournamentId, director = false) {
+  const tab = browser.open(getTournamentPageUrl("", tournamentId, director), "_blank");
+  if (!tab) throw new Error("The browser blocked the new tab.");
+  tab.opener = null;
+}
+
+export function getRequestedTournamentId({ pathname, search }) {
+  const match = /^\/tournament\/([^/]+)(?:\/td)?\/?$/.exec(pathname);
+  if (match) {
+    try {
+      return decodeURIComponent(match[1]);
+    } catch (error) {
+      console.error("Invalid tournament ID in URL.", error);
+      return match[1];
+    }
+  }
+  return new URLSearchParams(search).get("tournament");
+}
+
+function getNetworkShareUrl({ hostname, origin, pathname }, tournamentId, director) {
   const host = hostname.toLowerCase();
   if (
     host === "localhost" || host.endsWith(".localhost") ||
@@ -7,5 +43,15 @@ export function getViewerShareUrl({ hostname, origin, pathname }) {
   ) {
     return null;
   }
-  return `${origin}${pathname}`;
+  return tournamentId == null
+    ? `${origin}${pathname}`
+    : getTournamentPageUrl(origin, tournamentId, director);
+}
+
+export function getViewerShareUrl(location, tournamentId) {
+  return getNetworkShareUrl(location, tournamentId, false);
+}
+
+export function getDirectorShareUrl(location, tournamentId) {
+  return getNetworkShareUrl(location, tournamentId, true);
 }

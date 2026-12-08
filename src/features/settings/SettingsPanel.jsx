@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { getTournamentPageUrl } from "../network-viewer/viewerShare";
 
 function formatSettingsDirectory(directory) {
   const uncPrefix = "\\\\?\\UNC\\";
@@ -13,13 +14,13 @@ function formatSettingsDirectory(directory) {
     : directory;
 }
 
-function NetworkViewerSettings({ showNetworkViewerQr, setTimerSettings }) {
+function NetworkViewerSettings({ activeTournamentId, showNetworkViewerQr, setTimerSettings, invokeCommand }) {
   const [connection, setConnection] = useState(null);
   const [error, setError] = useState("");
 
   async function refresh() {
     try {
-      const result = await invoke("get_network_viewer_status");
+      const result = await invokeCommand("get_network_viewer_status");
       setConnection(result);
       setError(result.error ?? "");
     } catch (failure) {
@@ -36,8 +37,9 @@ function NetworkViewerSettings({ showNetworkViewerQr, setTimerSettings }) {
     <section className="settings-section" aria-labelledby="network-viewer-heading">
       <h3 id="network-viewer-heading">Local network timer viewer</h3>
       <p>The read-only timer viewer starts automatically while DinkyDonk is open.
-        Anyone who can reach this computer can view the active tournament's timer,
-        chips, and aggregate entry and payout information; there is no password or encryption.</p>
+        Anyone who can reach this computer can view a tournament's timer,
+        chips, and aggregate entry and payout information; there is no password or encryption.
+        Tournament IDs do not provide access control.</p>
       <label className="settings-switch">
         <span>Show QR code for browser-based timer</span>
         <input
@@ -58,10 +60,14 @@ function NetworkViewerSettings({ showNetworkViewerQr, setTimerSettings }) {
         <p>Loading network addresses...</p>
       ) : connection.urls.length ? (
         <>
-          <p>Open one of these addresses on another device on the same network:</p>
-          <ul>{connection.urls.map((url) => <li key={url}><code>{url}</code></li>)}</ul>
+          <p>Open one of these addresses on another device on the same network. When a tournament is active, its ID is included in the address:</p>
+          <ul>{connection.urls.map((url) => <li key={url}><code>{getTournamentPageUrl(url, activeTournamentId)}</code></li>)}</ul>
           <p>Tournament director (anyone who can reach it can control the tournament and read participant records):</p>
-          <ul>{connection.urls.map((url) => <li key={url}><code>{url}td</code></li>)}</ul>
+          <ul>{connection.urls.map((url) => <li key={url}><code>{getTournamentPageUrl(url, activeTournamentId, true)}</code></li>)}</ul>
+          <p>Tournament manager (anyone who can reach it can view, edit, and delete all tournaments and participant records):</p>
+          <ul>{connection.urls.map((url) => <li key={url}><code>{url}tournaments</code></li>)}</ul>
+          <p>Network app (anyone who can reach it can also change global settings):</p>
+          <ul>{connection.urls.map((url) => <li key={url}><code>{url}app</code></li>)}</ul>
         </>
       ) : (
         <p>No IPv4 network address found. Connect to a network and refresh.</p>
@@ -73,6 +79,7 @@ function NetworkViewerSettings({ showNetworkViewerQr, setTimerSettings }) {
 }
 
 export default function SettingsPanel({
+  activeTournamentId,
   databasePath,
   reloadTimerSettings,
   settingsConflict,
@@ -83,6 +90,7 @@ export default function SettingsPanel({
   timerSettings,
   timerSettingsError,
   timerSettingsLoaded,
+  invokeCommand = invoke,
 }) {
   return (
     <div className="settings-panel">
@@ -97,12 +105,14 @@ export default function SettingsPanel({
         </button>
       )}
       <NetworkViewerSettings
+        activeTournamentId={activeTournamentId}
         showNetworkViewerQr={timerSettings.showNetworkViewerQr}
         setTimerSettings={setTimerSettings}
+        invokeCommand={invokeCommand}
       />
       <section className="settings-section settings-directory-section" aria-labelledby="settings-directory-heading">
         <h3 id="settings-directory-heading">Local database</h3>
-        <p>Tournaments and settings are stored on this device.</p>
+        <p>Tournaments and settings are stored on the computer running DinkyDonk.</p>
         <div className="settings-directory-controls">
           <div>
             <p className="settings-directory-path">
@@ -298,7 +308,7 @@ export default function SettingsPanel({
         </button>
       </div>
       <p className="settings-save-status">
-        Settings save automatically in the selected file.
+        Settings save automatically in the local database.
       </p>
     </div>
   );

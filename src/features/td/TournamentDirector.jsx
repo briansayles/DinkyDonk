@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { QRCodeSVG } from "qrcode.react";
 import {
   formatBlinds, formatClock, formatCurrency, getEntryContributions,
   normalizeMaxPlayersPerTable,
@@ -8,6 +9,7 @@ import { defaultTimerSettings } from "../settings/timerSettings";
 import { useTimer } from "../timer/useTimer";
 import { useTournaments } from "../tournaments/useTournaments";
 import { getViewerSummary } from "../network-viewer/viewerSummary";
+import { getDirectorShareUrl, getRequestedTournamentId, getTimerWindowName, getTournamentPageUrl, getTournamentUrl } from "../network-viewer/viewerShare";
 import { getHostClockOffset } from "./directorClock";
 
 async function request(path, body) {
@@ -162,6 +164,8 @@ function VolumeControl() {
 }
 
 export default function TournamentDirector() {
+  const tournamentId = getRequestedTournamentId(window.location);
+  const directorApi = getTournamentUrl("/api/td", tournamentId);
   const offset = useRef(0);
   const [clockOffset, setClockOffset] = useState(0);
   const [collapsed, setCollapsed] = useState({});
@@ -169,10 +173,10 @@ export default function TournamentDirector() {
     let result;
     const start = Date.now();
     if (command === "load_tournaments") {
-      result = await request("/api/td");
+      result = await request(directorApi);
     } else if (command === "apply_tournament_changes") {
       if (args.changes.length === 0) {
-        result = await request("/api/td");
+        result = await request(directorApi);
         if (args.activeChange && result.data.activeTournamentId !== args.activeChange.expected) {
           throw new Error("Conflict: the active tournament changed elsewhere.");
         }
@@ -190,7 +194,7 @@ export default function TournamentDirector() {
         ];
         const tournament = { ...change.expected };
         for (const field of mutableFields) tournament[field] = change.tournament[field];
-        result = await request("/api/td", { expected: change.expected, tournament });
+        result = await request(directorApi, { expected: change.expected, tournament });
       }
     } else {
       throw new Error(`Unsupported director operation: ${command}`);
@@ -199,10 +203,11 @@ export default function TournamentDirector() {
     offset.current = nextOffset;
     setClockOffset(nextOffset);
     return result.data;
-  }, []);
+  }, [directorApi]);
   const hostNow = useCallback(() => Date.now() + offset.current, []);
   const controls = useTournaments({ invokeCommand, now: hostNow, reconcilePayouts: false });
   const tournament = controls.activeTournament;
+  const directorUrl = getDirectorShareUrl(window.location, tournamentId ?? tournament?.id);
   const timer = useTimer({
     activeTab: "Timer", activeTournament: tournament, timerMessages: [],
     timerSettings: defaultTimerSettings, updateTournamentTimer: controls.updateTournamentTimer,
@@ -261,7 +266,18 @@ export default function TournamentDirector() {
         <img src="/dinkydonk_logo_transparent_edges.png" alt="" />
         <h1>Tournament Director</h1>
       </div>
-      <a href="/">View timer</a>
+      <div className="td-header-actions">
+        <a href="/tournaments">Tournaments</a>
+        <a href={getTournamentPageUrl("", tournamentId ?? tournament?.id)} target={getTimerWindowName(tournamentId ?? tournament?.id)}>View timer</a>
+        {directorUrl ? (
+          <a className="td-share" href={directorUrl} aria-label={`Open tournament director on mobile at ${directorUrl}`}>
+            <QRCodeSVG value={directorUrl} size={112} marginSize={4} aria-hidden="true" />
+            <span>Open on Mobile</span>
+          </a>
+        ) : (
+          <p className="td-share-warning">Open using a network address to share on mobile.</p>
+        )}
+      </div>
     </header>
     {controls.storageError && <div>
       <p className="td-error" role="alert">{controls.storageError}</p>
@@ -276,7 +292,9 @@ export default function TournamentDirector() {
       }}>Reload latest tournament</button>
     </div>}
     {controls.loadingTournaments && <p>Connecting to the desktop app...</p>}
-    {!controls.loadingTournaments && !tournament && <p>No active tournament. Select one in the desktop app.</p>}
+    {!controls.loadingTournaments && !tournament && <p>{tournamentId === null
+      ? "No active tournament. Select one in the desktop app."
+      : "Tournament not found. It may have been deleted."}</p>}
     {tournament && <>
       <h2 title={tournament.name}>{tournament.name}</h2>
       <section className="td-card td-timer">

@@ -599,7 +599,8 @@ pub fn run() {
             reconcile_bustout_payouts,
             load_timer_settings,
             save_timer_settings,
-            network_viewer::get_network_viewer_status
+            network_viewer::get_network_viewer_status,
+            network_viewer::get_network_app_url
         ])
         .setup(move |app| {
             app.manage(network_viewer::start(app.handle().clone()));

@@ -1,0 +1,92 @@
+export default function TimerIcon({ name }) {
+  return (
+    <svg
+      className="timer-icon"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {name === "play" && (
+        <path d="M8 5v14l11-7z" fill="currentColor" />
+      )}
+      {name === "pause" && (
+        <>
+          <path d="M7 5h4v14H7z" fill="currentColor" />
+          <path d="M15 5h4v14h-4z" fill="currentColor" />
+        </>
+      )}
+      {name === "reset" && (
+        <>
+          <path d="M5 5v6h6" fill="none" stroke="currentColor" strokeWidth="2" />
+          <path
+            d="M5.5 11a7 7 0 1 1 .8 5.5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+          />
+        </>
+      )}
+      {name === "collapse" && (
+        <path
+          d="m6 15 6-6 6 6"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      )}
+      {name === "expand" && (
+        <path
+          d="m6 9 6 6 6-6"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      )}
+      {name === "rewind" && (
+        <>
+          <path d="M4 5h2v14H4z" fill="currentColor" />
+          <path d="m19 5-10 7 10 7z" fill="currentColor" />
+        </>
+      )}
+      {name === "previous" && (
+        <>
+          <path d="M4 5h2v14H4z" fill="currentColor" />
+          <path d="M8 5h2v14H8z" fill="currentColor" />
+          <path d="m20 5-9 7 9 7z" fill="currentColor" />
+        </>
+      )}
+      {name === "next" && (
+        <>
+          <path d="M18 5v14" fill="none" stroke="currentColor" strokeWidth="2" />
+          <path d="m6 6 8 6-8 6z" fill="currentColor" />
+        </>
+      )}
+      {name === "fullscreen" && (
+        <path
+          d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      )}
+      {name === "exit-timer" && (
+        <path
+          d="M13 4H5v16h8M10 12h10m-4-4 4 4-4 4"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      )}
+    </svg>
+  );
+}
+

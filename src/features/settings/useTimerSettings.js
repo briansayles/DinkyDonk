@@ -5,9 +5,10 @@ import {
   normalizeTimerSettings,
 } from "./timerSettings";
 
-export function useTimerSettings() {
+export function useTimerSettings({ invokeCommand = invoke } = {}) {
   const [timerSettings, setTimerSettingsState] = useState(defaultTimerSettings);
   const [timerSettingsLoaded, setTimerSettingsLoaded] = useState(false);
+  const [timerSettingsAvailable, setTimerSettingsAvailable] = useState(false);
   const [timerSettingsError, setTimerSettingsError] = useState("");
   const [databasePath, setDatabasePath] = useState("");
   const timerSettingsSave = useRef(Promise.resolve(true));
@@ -28,7 +29,7 @@ export function useTimerSettings() {
   useEffect(() => {
     let active = true;
 
-    invoke("get_database_path")
+    invokeCommand("get_database_path")
       .then((path) => {
         if (active) {
           setDatabasePath(path);
@@ -44,18 +45,19 @@ export function useTimerSettings() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [invokeCommand]);
 
   useEffect(() => {
     let active = true;
 
-    invoke("load_timer_settings")
+    invokeCommand("load_timer_settings")
       .then((savedSettings) => {
         if (!active) {
           return;
         }
 
         timerSettingsLoadSucceeded.current = true;
+        setTimerSettingsAvailable(true);
         savedSettingsRef.current = savedSettings;
         if (savedSettings) {
           const normalized = normalizeTimerSettings(savedSettings);
@@ -78,7 +80,7 @@ export function useTimerSettings() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [invokeCommand]);
 
   useEffect(() => {
     if (!timerSettingsLoaded || !timerSettingsLoadSucceeded.current) {
@@ -92,7 +94,7 @@ export function useTimerSettings() {
     timerSettingsSave.current = timerSettingsSave.current
       .then(() => {
         if (settingsConflictRef.current) return false;
-        return invoke("save_timer_settings", { expected: savedSettingsRef.current, settings: timerSettings })
+        return invokeCommand("save_timer_settings", { expected: savedSettingsRef.current, settings: timerSettings })
           .then(() => {
             savedSettingsRef.current = timerSettings;
             return true;
@@ -113,7 +115,7 @@ export function useTimerSettings() {
         }
         return false;
       });
-  }, [timerSettings, timerSettingsLoaded]);
+  }, [timerSettings, timerSettingsLoaded, invokeCommand]);
 
   useEffect(() => {
     if (!timerSettingsLoaded) return undefined;
@@ -125,7 +127,7 @@ export function useTimerSettings() {
       const sequence = settingsEditSequenceRef.current;
       try {
         if (!(await timerSettingsSave.current)) return;
-        const saved = await invoke("load_timer_settings");
+        const saved = await invokeCommand("load_timer_settings");
         if (!active || sequence !== settingsEditSequenceRef.current || settingsConflictRef.current || settingsReloadingRef.current) return;
         if (JSON.stringify(saved) !== JSON.stringify(savedSettingsRef.current)) {
           savedSettingsRef.current = saved;
@@ -145,7 +147,7 @@ export function useTimerSettings() {
     }
     const interval = window.setInterval(synchronizeSettings, 1000);
     return () => { active = false; window.clearInterval(interval); };
-  }, [timerSettingsLoaded]);
+  }, [timerSettingsLoaded, invokeCommand]);
 
   async function reloadTimerSettings() {
     if (settingsReloadingRef.current) return;
@@ -154,12 +156,14 @@ export function useTimerSettings() {
     const sequence = settingsEditSequenceRef.current;
     try {
       await timerSettingsSave.current;
-      const saved = await invoke("load_timer_settings");
+      const saved = await invokeCommand("load_timer_settings");
       if (sequence !== settingsEditSequenceRef.current) {
         setTimerSettingsError("Timer settings changed while reloading. Reload again to discard those changes.");
         return;
       }
       savedSettingsRef.current = saved;
+      timerSettingsLoadSucceeded.current = true;
+      setTimerSettingsAvailable(true);
       settingsConflictRef.current = false;
       setSettingsConflict(false);
       const normalized = saved ? normalizeTimerSettings(saved) : { ...defaultTimerSettings };
@@ -185,5 +189,6 @@ export function useTimerSettings() {
     timerSettings,
     timerSettingsError,
     timerSettingsLoaded,
+    timerSettingsAvailable,
   };
 }

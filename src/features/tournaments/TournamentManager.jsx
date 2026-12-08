@@ -1,0 +1,309 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createGuidedTournamentStructure, createLevelBefore, createNextLevel } from "../../domain/tournament";
+import { MAX_PARTICIPANT_COUNT } from "../../domain/participants";
+import { createTournamentCsvExports, sanitizeTournamentCsvFilename } from "../../domain/tournamentCsv";
+import { getTournamentPageUrl, openTournamentPageInNewTab } from "../network-viewer/viewerShare";
+import { networkRequest as request } from "../network-viewer/networkRequest";
+import GuidedTournamentReview from "./GuidedTournamentReview";
+import TournamentEditor from "./TournamentEditor";
+import TournamentList from "./TournamentList";
+import { createTournamentDraft, tournamentFromDraft } from "./tournamentDraft";
+import { useTournaments } from "./useTournaments";
+
+const questions = [
+  { key: "smallestChip", label: "What is your smallest chip denomination?", step: "any", min: 0 },
+  { key: "players", label: "Approximately how many players will you have?", step: 1, min: 1, max: MAX_PARTICIPANT_COUNT },
+  { key: "durationHours", label: "How long should the tournament last? (hours)", step: "any", min: 0 },
+];
+
+export default function TournamentManager({ embedded = false, onActiveTournamentChange }) {
+  const invokeCommand = useCallback((command, args) => {
+    if (command === "load_tournaments") return request("/api/tournaments");
+    if (command === "apply_tournament_changes") return request("/api/tournaments", args);
+    if (command === "reconcile_bustout_payouts") return request("/api/tournaments/reconcile", args);
+    throw new Error(`Unsupported tournament operation: ${command}`);
+  }, []);
+  const controls = useTournaments({ invokeCommand });
+  useEffect(() => {
+    onActiveTournamentChange?.(controls.activeTournamentId);
+  }, [controls.activeTournamentId, onActiveTournamentChange]);
+  const [draft, setDraft] = useState(null);
+  const [editingId, setEditingId] = useState(null);
+  const editingBase = useRef(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [dialog, setDialog] = useState(null);
+  const dialogRef = useRef(null);
+  const [pendingDeletion, setPendingDeletion] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState(0);
+  const [answers, setAnswers] = useState({ smallestChip: "", players: "", durationHours: "" });
+  const [preview, setPreview] = useState(null);
+
+  useEffect(() => {
+    const element = dialogRef.current;
+    if (!element) return;
+    if (!dialog && element.open) element.close();
+    if (dialog && !element.open) {
+      try {
+        element.showModal();
+      } catch (failure) {
+        console.error("Could not open tournament dialog.", failure);
+        setError("The tournament dialog could not be opened.");
+        setDialog(null);
+      }
+    }
+  }, [dialog]);
+
+  function startGuided() {
+    setError("");
+    setAnswers({ smallestChip: "", players: "", durationHours: "" });
+    setStep(0);
+    setPreview(null);
+    setDialog("questions");
+  }
+
+  async function submitQuestion(event) {
+    event.preventDefault();
+    const input = event.currentTarget.elements.namedItem("guided-answer");
+    if (!Number.isFinite(input.valueAsNumber) || input.valueAsNumber <= 0) {
+      input.setCustomValidity("Enter a number greater than zero.");
+      input.reportValidity();
+      return;
+    }
+    if (step < questions.length - 1) {
+      setStep(step + 1);
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const template = await request("/api/tournaments/default");
+      const tournament = createGuidedTournamentStructure(template, {
+        smallestChip: Number(answers.smallestChip),
+        players: Number(answers.players),
+        durationHours: input.valueAsNumber,
+      });
+      setPreview(createTournamentDraft(tournament));
+      setDialog("review");
+    } catch (failure) {
+      console.error("Could not create the tournament structure.", failure);
+      setError(failure instanceof Error ? failure.message : "The default tournament structure could not be loaded.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function acceptPreview() {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const tournament = tournamentFromDraft(preview, null, null);
+      if (!await controls.saveTournament(tournament, null)) {
+        setError("The tournament could not be saved. Please try again.");
+        return;
+      }
+      editingBase.current = null;
+      setEditingId(tournament.id);
+      setDraft(createTournamentDraft(tournament));
+      setPreview(null);
+      setDialog(null);
+    } catch (failure) {
+      console.error("Could not save the guided tournament.", failure);
+      setError("The tournament could not be saved. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function editTournament(tournament) {
+    setError("");
+    editingBase.current = tournament;
+    setEditingId(tournament.id);
+    setDraft(createTournamentDraft(tournament));
+  }
+
+  async function saveTournament(event) {
+    event.preventDefault();
+    const existing = editingId ? controls.tournaments.find((item) => item.id === editingId) : null;
+    const tournament = tournamentFromDraft(draft, editingId, existing);
+    if (await controls.saveTournament(tournament, editingId, editingBase.current)) {
+      setDraft(null);
+      setEditingId(null);
+      editingBase.current = null;
+    }
+  }
+
+  function updateLevel(index, field, value) {
+    setDraft((current) => ({
+      ...current,
+      levels: current.levels.map((level, i) => i === index ? {
+        ...level, [field]: value,
+        ...(field === "smallBlind" && { bigBlind: value === "" ? "" : Number(value) * 2 }),
+      } : level),
+    }));
+  }
+
+  function insertLevelBefore(index) {
+    setDraft((current) => ({
+      ...current,
+      levels: [...current.levels.slice(0, index), createLevelBefore(current.levels, index), ...current.levels.slice(index)],
+    }));
+  }
+
+  function insertLevelAfter(index) {
+    setDraft((current) => {
+      const level = current.levels[index];
+      if (!level || level.isBreak) return current;
+      return {
+        ...current,
+        levels: [...current.levels.slice(0, index + 1), createNextLevel(level, level.duration ?? ""), ...current.levels.slice(index + 1)],
+      };
+    });
+  }
+
+  function deleteTournament(id) {
+    const tournament = controls.tournaments.find((item) => item.id === id);
+    if (!tournament) {
+      setError("The tournament could not be found.");
+      return;
+    }
+    setError("");
+    setPendingDeletion(tournament);
+    setDialog("delete");
+  }
+
+  async function confirmDeletion() {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      if (!await controls.deleteTournament(pendingDeletion.id, pendingDeletion)) {
+        setError("The tournament could not be deleted. It may have changed; close this dialog and review it before trying again.");
+        return;
+      }
+      if (editingId === pendingDeletion.id) {
+        setDraft(null);
+        setEditingId(null);
+      }
+      setPendingDeletion(null);
+      setDialog(null);
+    } catch (failure) {
+      console.error("Could not delete the tournament.", failure);
+      setError("The tournament could not be deleted. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function openViewer(id) {
+    if (await controls.persistTournamentData(controls.tournaments, id, controls.tournaments, controls.activeTournamentId, true)) {
+      window.location.assign(getTournamentPageUrl("", id));
+    }
+  }
+
+  function openNetworkPage(id, director = false) {
+    setError("");
+    try {
+      openTournamentPageInNewTab(window, id, director);
+    } catch (failure) {
+      console.error("Could not open the tournament page.", failure);
+      setError("Could not open the tournament page in a new tab. Check your browser's pop-up settings and try again.");
+    }
+  }
+
+  function exportTournament(tournament) {
+    setError("");
+    setNotice("");
+    try {
+      const files = createTournamentCsvExports(tournament);
+      const filename = sanitizeTournamentCsvFilename(tournament.name);
+      for (const [type, contents] of Object.entries(files)) {
+        const url = URL.createObjectURL(new Blob([contents], { type: "text/csv;charset=utf-8" }));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `${filename}-${type}.csv`;
+        link.style.display = "none";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+      }
+      setNotice("Your browser may ask permission to download both CSV files.");
+    } catch (failure) {
+      console.error("Could not export tournament CSV files.", failure);
+      setError("One or more tournament CSV files could not be exported.");
+    }
+  }
+
+  const Container = embedded ? "div" : "main";
+  return <Container className={embedded ? "network-tournaments-embedded" : "container network-tournaments"}>
+    {!embedded && <header className="network-tournaments-header">
+      <h1>Tournament structures</h1>
+      <a href="/td">Tournament director</a>
+      <a href="/app">App settings</a>
+    </header>}
+    <section className="tab-panel tournament-manager">
+      <p>Anyone on this network who can reach this page can view, edit, and delete tournaments and participant records. There is no password or encryption.</p>
+      {controls.storageError && <p className="storage-error" role="alert">{controls.storageError}</p>}
+      {error && !dialog && <p className="storage-error" role="alert">{error}</p>}
+      {notice && <p className="storage-success" role="status">{notice}</p>}
+      {!draft && <div className="tournament-heading">
+        <p>Manage tournament structures and their blind levels.</p>
+        <div className="tournament-heading-actions"><button type="button" onClick={startGuided} disabled={controls.loadingTournaments || controls.saving}>Create structure</button></div>
+      </div>}
+      {controls.loadingTournaments && <p>Loading saved structures...</p>}
+      <TournamentEditor
+        deleteTournament={deleteTournament} draft={draft} editingId={editingId}
+        insertLevelAfter={insertLevelAfter} insertLevelBefore={insertLevelBefore}
+        saveTournament={saveTournament} saving={controls.saving} setDraft={setDraft}
+        setEditingId={setEditingId} updateLevel={updateLevel}
+      />
+      <TournamentList
+        activeTournamentId={controls.activeTournamentId} copyTournament={controls.copyTournament}
+        deleteTournament={deleteTournament} draft={draft} editTournament={editTournament}
+        expandedTournamentId={controls.expandedTournamentId} loadingTournaments={controls.loadingTournaments}
+        onExportTournament={exportTournament}
+        onOpenDirector={(id) => openNetworkPage(id, true)}
+        onOpenViewer={openNetworkPage} onSetActive={openViewer} saving={controls.saving}
+        setExpandedTournamentId={controls.setExpandedTournamentId} tournaments={controls.tournaments}
+      />
+    </section>
+    <dialog ref={dialogRef} className={dialog === "delete" ? "delete-tournament-dialog" : "guided-tournament-dialog"}
+      aria-label={dialog === "delete" ? "Delete tournament" : "Guided tournament setup"}
+      onCancel={(event) => { event.preventDefault(); if (!busy) { setDialog(null); setError(""); } }}>
+      {dialog === "questions" && <form onSubmit={submitQuestion}>
+        <h3>Guided tournament setup</h3>
+        <p>Question {step + 1} of {questions.length}</p>
+        {step === 2 && <p>For approximately {Number(answers.players).toLocaleString()} players.</p>}
+        <label className="form-field">{questions[step].label}
+          <input key={questions[step].key} name="guided-answer" type="number" inputMode={step === 1 ? "numeric" : "decimal"}
+            min={questions[step].min} max={questions[step].max} step={questions[step].step}
+            value={answers[questions[step].key]} required autoFocus
+            onChange={(event) => {
+              event.target.setCustomValidity("");
+              setAnswers((current) => ({ ...current, [questions[step].key]: event.target.value }));
+            }} />
+        </label>
+        {error && <p className="storage-error" role="alert">{error}</p>}
+        <div className="guided-tournament-dialog-actions">
+          <button type="button" disabled={busy} onClick={() => setDialog(null)}>Cancel</button>
+          {step > 0 && <button type="button" disabled={busy} onClick={() => setStep(step - 1)}>Back</button>}
+          <button type="submit" disabled={busy}>{step === questions.length - 1 ? "Continue" : "Next"}</button>
+        </div>
+      </form>}
+      {dialog === "review" && preview && <GuidedTournamentReview tournament={preview} onAccept={acceptPreview}
+        onStartOver={startGuided} saving={busy || controls.saving} error={error} />}
+      {dialog === "delete" && <div className="delete-tournament-dialog-content">
+        <h3>Delete tournament</h3>
+        <p>Are you sure you want to delete {pendingDeletion?.name}?</p>
+        {error && <p className="storage-error" role="alert">{error}</p>}
+        <div className="delete-tournament-dialog-actions">
+          <button type="button" disabled={busy} onClick={() => setDialog(null)}>Cancel</button>
+          <button className="danger-button" type="button" disabled={busy} onClick={confirmDeletion}>{busy ? "Deleting…" : "Delete"}</button>
+        </div>
+      </div>}
+    </dialog>
+  </Container>;
+}

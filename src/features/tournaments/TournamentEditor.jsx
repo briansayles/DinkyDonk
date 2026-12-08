@@ -32,6 +32,7 @@ export default function TournamentEditor({
   draft,
   editingId,
   insertLevelAfter,
+  insertLevelBefore,
   saveTournament,
   saving,
   setDraft,
@@ -298,8 +299,6 @@ export default function TournamentEditor({
                     </label>
                   </div>
                 </div>
-                <hr className="tournament-details-divider" />
-
                 <section id="edit-entry-payout">
                   <h4 className="tournament-card-section-title">
                     Payout Settings
@@ -813,7 +812,7 @@ export default function TournamentEditor({
                               >
                                 Remove
                               </button>
-                              {!level.isBreak && index === 0 && (
+                              {!level.isBreak && (
                                 <button
                                   type="button"
                                   disabled={saving}
@@ -821,6 +820,7 @@ export default function TournamentEditor({
                                     setDraft((current) => ({
                                       ...current,
                                       levels: [
+                                        ...current.levels.slice(0, index),
                                         {
                                           duration: "",
                                           smallBlind: 0,
@@ -828,15 +828,18 @@ export default function TournamentEditor({
                                           ante: 0,
                                           isBreak: true,
                                         },
-                                        ...current.levels,
+                                        ...current.levels.slice(index),
                                       ],
                                     }))
                                   }
+                                  aria-label={`Insert break before level ${draft.levels
+                                    .slice(0, index + 1)
+                                    .filter((item) => !item.isBreak).length}`}
                                 >
-                                  Break before
+                                  Insert break before
                                 </button>
                               )}
-                              {!level.isBreak &&
+                              {/* {!level.isBreak &&
                                 index < draft.levels.length - 1 &&
                                 !draft.levels[index + 1].isBreak && (
                                   <button
@@ -864,7 +867,24 @@ export default function TournamentEditor({
                                   >
                                     Break after
                                   </button>
-                                )}
+                                )} */}
+                                <button
+                                  type="button"
+                                  disabled={saving}
+                                  onClick={() => insertLevelBefore(index)}
+                                  aria-label={`Insert level before ${
+                                    level.isBreak
+                                      ? `break ${draft.levels
+                                          .slice(0, index + 1)
+                                          .filter((item) => item.isBreak).length}`
+                                      : `level ${draft.levels
+                                          .slice(0, index + 1)
+                                          .filter((item) => !item.isBreak).length}`
+                                  }`}
+                                  title="Insert a level using the curated blind values"
+                                >
+                                  Insert level before
+                                </button>
                               {!level.isBreak && (
                                 <button
                                   type="button"
@@ -874,7 +894,7 @@ export default function TournamentEditor({
                                     .slice(0, index + 1)
                                     .filter((item) => !item.isBreak).length}`}
                                 >
-                                  Insert level
+                                  Insert level after
                                 </button>
                               )}
                             </div>
