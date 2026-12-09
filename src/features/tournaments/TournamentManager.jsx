@@ -4,6 +4,11 @@ import { MAX_PARTICIPANT_COUNT } from "../../domain/participants";
 import { createTournamentCsvExports, sanitizeTournamentCsvFilename } from "../../domain/tournamentCsv";
 import { getTournamentPageUrl, openTournamentPageInNewTab } from "../network-viewer/viewerShare";
 import { networkRequest as request } from "../network-viewer/networkRequest";
+import {
+  getNetworkAppHistoryState,
+  pushNetworkAppHistoryState,
+  replaceNetworkAppHistoryState,
+} from "../network-viewer/networkAppHistory";
 import GuidedTournamentReview from "./GuidedTournamentReview";
 import TournamentEditor from "./TournamentEditor";
 import TournamentList from "./TournamentList";
@@ -30,6 +35,10 @@ export default function TournamentManager({ embedded = false, onActiveTournament
   const [draft, setDraft] = useState(null);
   const [editingId, setEditingId] = useState(null);
   const editingBase = useRef(null);
+  const lastSavedDraft = useRef(null);
+  const lastAttemptedDraft = useRef(null);
+  const ignoreNextHistoryPop = useRef(false);
+  const closeEditorAfterHistoryBack = useRef(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [dialog, setDialog] = useState(null);
@@ -39,6 +48,12 @@ export default function TournamentManager({ embedded = false, onActiveTournament
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState({ smallestChip: "", players: "", durationHours: "" });
   const [preview, setPreview] = useState(null);
+
+  useEffect(() => {
+    if (!getNetworkAppHistoryState()) {
+      replaceNetworkAppHistoryState("Tournaments");
+    }
+  }, []);
 
   useEffect(() => {
     const element = dialogRef.current;
@@ -105,8 +120,10 @@ export default function TournamentManager({ embedded = false, onActiveTournament
         return;
       }
       editingBase.current = null;
+      pushNetworkAppHistoryState("Tournaments", "editor", tournament.id);
       setEditingId(tournament.id);
-      setDraft(createTournamentDraft(tournament));
+      const nextDraft = createTournamentDraft(tournament);
+      setDraftBaseline(nextDraft);
       setPreview(null);
       setDialog(null);
     } catch (failure) {
@@ -120,9 +137,110 @@ export default function TournamentManager({ embedded = false, onActiveTournament
   function editTournament(tournament) {
     setError("");
     editingBase.current = tournament;
+    pushNetworkAppHistoryState("Tournaments", "editor", tournament.id);
     setEditingId(tournament.id);
-    setDraft(createTournamentDraft(tournament));
+    setDraftBaseline(createTournamentDraft(tournament));
   }
+
+  function setDraftBaseline(nextDraft) {
+    const snapshot = JSON.stringify(nextDraft);
+    lastSavedDraft.current = snapshot;
+    lastAttemptedDraft.current = snapshot;
+    setDraft(nextDraft);
+  }
+
+  async function saveDraftChanges(draftToSave, id, force = false) {
+    if (!draftToSave || !id) return false;
+    const snapshot = JSON.stringify(draftToSave);
+    if (snapshot === lastSavedDraft.current) return true;
+    if (!force && snapshot === lastAttemptedDraft.current) return false;
+
+    lastAttemptedDraft.current = snapshot;
+    const existing = controls.tournaments.find((item) => item.id === id);
+    const tournament = tournamentFromDraft(draftToSave, id, existing);
+    const saved = await controls.saveTournament(tournament, id, editingBase.current);
+    if (saved) {
+      editingBase.current = tournament;
+      lastSavedDraft.current = snapshot;
+    }
+    return saved;
+  }
+
+  useEffect(() => {
+    if (!draft || !editingId || controls.saving) return undefined;
+    const snapshot = JSON.stringify(draft);
+    if (snapshot === lastSavedDraft.current || snapshot === lastAttemptedDraft.current) {
+      return undefined;
+    }
+    const timeoutId = window.setTimeout(() => {
+      void saveDraftChanges(draft, editingId);
+    }, 350);
+    return () => window.clearTimeout(timeoutId);
+  }, [draft, editingId, controls.saving, controls.tournaments]);
+
+  async function finishEditing() {
+    if (controls.saving) return;
+    if (!(await saveDraftChanges(draft, editingId, true))) return;
+    const navigation = getNetworkAppHistoryState();
+    if (navigation?.view === "editor") {
+      window.history.back();
+      return;
+    }
+    closeEditorState();
+  }
+
+  function closeEditorState() {
+    setDraft(null);
+    setEditingId(null);
+    editingBase.current = null;
+    lastSavedDraft.current = null;
+    lastAttemptedDraft.current = null;
+  }
+
+  async function leaveEditorAfterHistoryBack() {
+    if (!draft || !editingId) {
+      closeEditorState();
+      return;
+    }
+    if (!(await saveDraftChanges(draft, editingId, true))) {
+      pushNetworkAppHistoryState("Tournaments", "editor", editingId);
+      return;
+    }
+    closeEditorState();
+  }
+
+  useEffect(() => {
+    function handlePopState(event) {
+      if (ignoreNextHistoryPop.current) {
+        ignoreNextHistoryPop.current = false;
+        return;
+      }
+      const navigation = getNetworkAppHistoryState(event.state);
+      if (
+        navigation?.tab !== "Tournaments" ||
+        navigation.view !== "tab" ||
+        !draft ||
+        !editingId
+      ) {
+        return;
+      }
+
+      closeEditorAfterHistoryBack.current = true;
+      if (!controls.saving) {
+        closeEditorAfterHistoryBack.current = false;
+        void leaveEditorAfterHistoryBack();
+      }
+    }
+
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, [draft, editingId, controls.saving]);
+
+  useEffect(() => {
+    if (!closeEditorAfterHistoryBack.current || controls.saving) return;
+    closeEditorAfterHistoryBack.current = false;
+    void leaveEditorAfterHistoryBack();
+  }, [controls.saving, draft, editingId]);
 
   async function saveTournament(event) {
     event.preventDefault();
@@ -132,6 +250,8 @@ export default function TournamentManager({ embedded = false, onActiveTournament
       setDraft(null);
       setEditingId(null);
       editingBase.current = null;
+      lastSavedDraft.current = null;
+      lastAttemptedDraft.current = null;
     }
   }
 
@@ -184,8 +304,12 @@ export default function TournamentManager({ embedded = false, onActiveTournament
         return;
       }
       if (editingId === pendingDeletion.id) {
-        setDraft(null);
-        setEditingId(null);
+        const navigation = getNetworkAppHistoryState();
+        closeEditorState();
+        if (navigation?.view === "editor") {
+          ignoreNextHistoryPop.current = true;
+          window.history.back();
+        }
       }
       setPendingDeletion(null);
       setDialog(null);
@@ -255,9 +379,11 @@ export default function TournamentManager({ embedded = false, onActiveTournament
       </div>}
       {controls.loadingTournaments && <p>Loading saved structures...</p>}
       <TournamentEditor
+        autoSave
         deleteTournament={deleteTournament} draft={draft} editingId={editingId}
         insertLevelAfter={insertLevelAfter} insertLevelBefore={insertLevelBefore}
-        saveTournament={saveTournament} saving={controls.saving} setDraft={setDraft}
+        onDone={finishEditing} saveTournament={saveTournament}
+        saving={controls.saving} setDraft={setDraft}
         setEditingId={setEditingId} updateLevel={updateLevel}
       />
       <TournamentList

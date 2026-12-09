@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 import react from "@vitejs/plugin-react";
 
@@ -35,11 +37,17 @@ test("each tournament director button opens its own tournament and is disabled w
       return result;
     }
 
-    const buttons = findButtons(TournamentList(props));
+    const list = TournamentList(props);
+    const buttons = findButtons(list);
+    const markup = renderToStaticMarkup(createElement(TournamentList, props));
     assert.deepEqual(buttons.map((button) => button.props["aria-label"]), [
       "Open tournament director for First",
       "Open tournament director for Second",
     ]);
+    assert.match(markup, /class="tournament-card-action tournament-card-director-action"/);
+    assert.match(markup, /<text[^>]*>Director<\/text>/);
+    assert.doesNotMatch(markup, /title="Go to Timer"/);
+    assert.match(markup, /title="View in browser"[^>]*>.*?d="M12 7v5l3 2"/s);
     buttons.forEach((button) => button.props.onClick());
     assert.deepEqual(opened, ["one", "two"]);
     assert.ok(findButtons(TournamentList({ ...props, saving: true }))

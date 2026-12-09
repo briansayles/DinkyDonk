@@ -6,6 +6,7 @@ import {
   getChipSupportedPlayers,
   getMaxChipSupportedPlayers,
 } from "../../domain/tournament";
+import DirectorChairIcon from "../td/DirectorChairIcon";
 
 function TournamentActionIcon({ name }) {
   return (
@@ -45,14 +46,6 @@ function TournamentActionIcon({ name }) {
         <>
           <circle cx="12" cy="12" r="9" />
           <path d="M3 12h18M12 3c-3 3-3 15 0 18M12 3c3 3 3 15 0 18" />
-        </>
-      )}
-      {name === "director" && (
-        <>
-          <path d="M4 6h2m4 0h10M4 12h10m4 0h2M4 18h4m4 0h8" />
-          <circle cx="8" cy="6" r="2" />
-          <circle cx="16" cy="12" r="2" />
-          <circle cx="10" cy="18" r="2" />
         </>
       )}
       {name === "delete" && (
@@ -103,7 +96,7 @@ export default function TournamentList({
                         <h3>{tournament.name}</h3>
                         <div className="tournament-card-actions">
                           <button
-                            className="tournament-card-action"
+                            className="tournament-card-action tournament-card-director-action"
                             type="button"
                             disabled={saving}
                             aria-label={`Edit ${tournament.name}`}
@@ -112,6 +105,7 @@ export default function TournamentList({
                           >
                             <TournamentActionIcon name="edit" />
                           </button>
+                          {/* Temporarily removed; retain for possible restoration.
                           <button
                             className="tournament-card-action"
                             type="button"
@@ -143,6 +137,7 @@ export default function TournamentList({
                           >
                             <TournamentActionIcon name="timer" />
                           </button>
+                          */}
                           <button
                             className="tournament-card-action"
                             type="button"
@@ -151,7 +146,7 @@ export default function TournamentList({
                             title="View in browser"
                             onClick={() => onOpenViewer(tournament.id)}
                           >
-                            <TournamentActionIcon name="browser" />
+                            <TournamentActionIcon name="timer" />
                           </button>
                           <button
                             className="tournament-card-action"
@@ -161,7 +156,7 @@ export default function TournamentList({
                             title="Open tournament director"
                             onClick={() => onOpenDirector(tournament.id)}
                           >
-                            <TournamentActionIcon name="director" />
+                            <DirectorChairIcon className="tournament-card-action-icon tournament-card-director-icon" />
                           </button>
                           <button
                             className="tournament-card-action tournament-card-delete"

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Joyride, STATUS } from "react-joyride";
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { QRCodeSVG } from "qrcode.react";
 import { getTournamentPageUrl } from "./features/network-viewer/viewerShare";
 import { downloadDir } from "@tauri-apps/api/path";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -68,8 +69,9 @@ function App() {
   const [runUserTour, setRunUserTour] = useState(false);
   const [splashVisible, setSplashVisible] = useState(true);
   const [splashExiting, setSplashExiting] = useState(false);
-  const [networkAppOpenError, setNetworkAppOpenError] = useState("");
-  const networkAppOpenAttempted = useRef(false);
+  const [networkAppUrls, setNetworkAppUrls] = useState([]);
+  const [networkAppError, setNetworkAppError] = useState("");
+  const [networkAppLoading, setNetworkAppLoading] = useState(true);
   const [minimumSplashTimeElapsed, setMinimumSplashTimeElapsed] =
     useState(false);
   const [editingId, setEditingId] = useState(null);
@@ -175,7 +177,7 @@ function App() {
     !loadingTournaments && timerSettingsLoaded && minimumSplashTimeElapsed;
 
   useEffect(() => {
-    if (!startupReady) {
+    if (!startupReady || isTauri()) {
       return undefined;
     }
 
@@ -184,22 +186,37 @@ function App() {
     return () => window.clearTimeout(timeoutId);
   }, [startupReady]);
 
-  async function openNetworkApp() {
+  async function loadNetworkAppUrls() {
+    setNetworkAppError("");
+    setNetworkAppLoading(true);
     try {
-      const url = await invoke("get_network_app_url");
-      await openUrl(url);
-      setNetworkAppOpenError("");
+      const connection = await invoke("get_network_viewer_status");
+      if (connection.error) throw new Error(connection.error);
+      setNetworkAppUrls(
+        connection.urls.map((url) => new URL("app", url).toString()),
+      );
     } catch (error) {
-      console.error("Could not open the network app.", error);
-      setNetworkAppOpenError(`Could not open the browser app: ${error}`);
+      console.error("Could not get the browser app address.", error);
+      setNetworkAppError(`Could not get the browser app address: ${error}`);
+      setNetworkAppUrls([]);
+    } finally {
+      setNetworkAppLoading(false);
     }
   }
 
   useEffect(() => {
-    if (splashVisible || !isTauri() || networkAppOpenAttempted.current) return;
-    networkAppOpenAttempted.current = true;
-    void openNetworkApp();
-  }, [splashVisible]);
+    if (isTauri()) void loadNetworkAppUrls();
+  }, []);
+
+  async function openSplashBrowserApp(url) {
+    try {
+      await openUrl(url);
+      setNetworkAppError("");
+    } catch (error) {
+      console.error("Could not open the browser app.", error);
+      setNetworkAppError(`Could not open the browser app: ${error}`);
+    }
+  }
 
   useEffect(() => {
     if (!loadingTournaments && localStorage.getItem(userTourStorageKey) !== "true") {
@@ -969,13 +986,6 @@ function App() {
         </button>
       </header>
 
-      {networkAppOpenError && (
-        <div className="storage-error" role="alert">
-          {networkAppOpenError}{" "}
-          <button type="button" onClick={openNetworkApp}>Open browser app</button>
-        </div>
-      )}
-
       <dialog
         ref={guidedDialogRef}
         className="guided-tournament-dialog"
@@ -1420,10 +1430,55 @@ function App() {
             <h2>Version {APP_VERSION}</h2>
             <p>DinkyDonk is Free and Open-Source software distributed under the GNU AGPL-3.0-or-later license.</p>
             <p>Copyright © 2026 Brian Sayles</p>
-            <div className="app-splash-loader" aria-hidden="true">
-              <span />
-            </div>
-            <span className="app-splash-status">Getting the table ready...</span>
+            {!isTauri() && (
+              <div className="app-splash-loader" aria-hidden="true">
+                <span />
+              </div>
+            )}
+            {isTauri() ? (
+              <div className="app-splash-browser">
+                <h3>Open DinkyDonk in a browser</h3>
+                {networkAppUrls.length ? (
+                  <div className="app-splash-browser-links">
+                    {networkAppUrls.map((url) => (
+                      <a
+                        className="app-splash-browser-link"
+                        href={url}
+                        key={url}
+                        onClick={(event) => {
+                          event.preventDefault();
+                          void openSplashBrowserApp(url);
+                        }}
+                      >
+                        <QRCodeSVG value={url} size={112} marginSize={4} aria-hidden="true" />
+                        <span>{url}</span>
+                      </a>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="app-splash-status">
+                    {networkAppError ||
+                      (networkAppLoading
+                        ? "Looking for a network address..."
+                        : "No network address found. Connect to a network and retry.")}
+                  </p>
+                )}
+                {networkAppError && networkAppUrls.length > 0 && (
+                  <p className="app-splash-status" role="alert">{networkAppError}</p>
+                )}
+                {!networkAppUrls.length && (
+                  <button
+                    type="button"
+                    onClick={loadNetworkAppUrls}
+                    disabled={networkAppLoading}
+                  >
+                    {networkAppLoading ? "Checking..." : "Retry"}
+                  </button>
+                )}
+              </div>
+            ) : (
+              <span className="app-splash-status">Getting the table ready...</span>
+            )}
           </div>
         </div>
       )}

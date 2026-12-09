@@ -28,6 +28,7 @@ test("director displays a mobile QR link for its tournament", async () => {
     };
     const html = renderToStaticMarkup(createElement(TournamentDirector));
     assert.match(html, /href="http:\/\/192\.168\.10\.25:60884\/tournament\/one%2Ftwo\/td"/);
+    assert.match(html, /class="td-brand-icon" src="\/dinkydonk_logo_transparent_edges\.png" alt="DinkyDonk logo"/);
     assert.match(html, /<svg[^>]*aria-hidden="true"/);
     assert.match(html, />Open on Mobile</);
 

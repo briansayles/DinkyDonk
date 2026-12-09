@@ -22,23 +22,22 @@ class FakeWakeLockSentinel extends EventTarget {
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
-test("warns when the viewer is insecure or the browser lacks wake lock", () => {
+test("does not request wake lock when the viewer is insecure or unsupported", () => {
   const document = new FakeDocument();
-  for (const [isSecureContext, expected] of [[false, /HTTP/], [true, /not supported/]]) {
-    const warnings = [];
-    const stop = startViewerWakeLock({
-      document, isSecureContext, wakeLock: undefined, onWarning: (warning) => warnings.push(warning),
-    });
-    assert.match(warnings[0].message, expected);
-    assert.equal(warnings[0].canRetry, false);
+  let requests = 0;
+  for (const [isSecureContext, wakeLock] of [
+    [false, { request() { requests += 1; } }],
+    [true, undefined],
+  ]) {
+    const stop = startViewerWakeLock({ document, isSecureContext, wakeLock });
     stop();
   }
+  assert.equal(requests, 0);
 });
 
 test("acquires while visible, releases while hidden, reacquires on return and cleans up", async () => {
   const document = new FakeDocument();
   const locks = [];
-  const warnings = [];
   const stop = startViewerWakeLock({
     document,
     isSecureContext: true,
@@ -50,11 +49,9 @@ test("acquires while visible, releases while hidden, reacquires on return and cl
         return lock;
       },
     },
-    onWarning: (warning) => warnings.push(warning),
   });
   await settle();
   assert.equal(locks.length, 1);
-  assert.equal(warnings.at(-1), null);
   document.setVisibility("hidden");
   assert.equal(locks[0].released, true);
   document.setVisibility("visible");
@@ -67,30 +64,25 @@ test("acquires while visible, releases while hidden, reacquires on return and cl
   assert.equal(locks.length, 2);
 });
 
-test("warns on unexpected release and reacquires after returning to the page", async () => {
+test("reacquires after returning to the page following an unexpected release", async () => {
   const document = new FakeDocument();
   const locks = [];
-  const warnings = [];
   const stop = startViewerWakeLock({
     document,
     isSecureContext: true,
     wakeLock: { async request() { const lock = new FakeWakeLockSentinel(); locks.push(lock); return lock; } },
-    onWarning: (warning) => warnings.push(warning),
   });
   await settle();
   await locks[0].release();
-  assert.equal(warnings.at(-1).canRetry, true);
   document.setVisibility("hidden");
   document.setVisibility("visible");
   await settle();
   assert.equal(locks.length, 2);
-  assert.equal(warnings.at(-1), null);
   stop();
 });
 
-test("a denied request reports an actionable warning", async () => {
+test("a denied request is logged without displaying a warning", async () => {
   const document = new FakeDocument();
-  const warnings = [];
   const originalError = console.error;
   const errors = [];
   console.error = (...args) => errors.push(args);
@@ -99,11 +91,8 @@ test("a denied request reports an actionable warning", async () => {
       document,
       isSecureContext: true,
       wakeLock: { async request() { throw new Error("denied"); } },
-      onWarning: (warning) => warnings.push(warning),
     });
     await settle();
-    assert.match(warnings.at(-1).message, /could not be enabled/);
-    assert.equal(warnings.at(-1).canRetry, true);
     assert.equal(errors.length, 1);
     stop();
   } finally {
@@ -114,12 +103,10 @@ test("a denied request reports an actionable warning", async () => {
 test("releases stale requests after visibility changes or cleanup", async () => {
   const document = new FakeDocument();
   const pending = [];
-  const warnings = [];
   const stop = startViewerWakeLock({
     document,
     isSecureContext: true,
     wakeLock: { request() { return new Promise((resolve) => pending.push(resolve)); } },
-    onWarning: (warning) => warnings.push(warning),
   });
   document.setVisibility("hidden");
   document.setVisibility("visible");
@@ -127,11 +114,9 @@ test("releases stale requests after visibility changes or cleanup", async () => 
   pending[0](staleLock);
   await settle();
   assert.equal(staleLock.released, true);
-  assert.deepEqual(warnings, []);
   stop();
   const stoppedLock = new FakeWakeLockSentinel();
   pending[1](stoppedLock);
   await settle();
   assert.equal(stoppedLock.released, true);
-  assert.deepEqual(warnings, []);
 });

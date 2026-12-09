@@ -28,11 +28,13 @@ const LARGE_LEVEL_CHANGE_WARNING =
   "Large change from previous level. Consider adding a level between this level and the previous one.";
 
 export default function TournamentEditor({
+  autoSave = false,
   deleteTournament,
   draft,
   editingId,
   insertLevelAfter,
   insertLevelBefore,
+  onDone,
   saveTournament,
   saving,
   setDraft,
@@ -97,7 +99,12 @@ export default function TournamentEditor({
     <>
             {draft && (
               <>
-              <form className="tournament-form" onSubmit={saveTournament}>
+              <form
+                className="tournament-form"
+                onSubmit={autoSave
+                  ? (event) => event.preventDefault()
+                  : saveTournament}
+              >
                 <h3>{editingId ? "Edit structure" : "New structure"}</h3>
                 <label className="form-field">
                   Structure name
@@ -976,19 +983,32 @@ export default function TournamentEditor({
                     </button>
                   )}
                   <div className="form-actions">
-                    <button
-                      type="button"
-                      disabled={saving}
-                      onClick={() => {
-                        setDraft(null);
-                        setEditingId(null);
-                      }}
-                    >
-                      Cancel
-                    </button>
-                    <button type="submit" disabled={saving}>
-                      {saving ? "Saving…" : "Save structure"}
-                    </button>
+                    {autoSave ? (
+                      <>
+                        <span className="settings-save-status" role="status">
+                          {saving ? "Saving changes…" : "Changes save automatically."}
+                        </span>
+                        <button type="button" disabled={saving} onClick={onDone}>
+                          Done
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => {
+                            setDraft(null);
+                            setEditingId(null);
+                          }}
+                        >
+                          Cancel
+                        </button>
+                        <button type="submit" disabled={saving}>
+                          {saving ? "Saving…" : "Save structure"}
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               </form>

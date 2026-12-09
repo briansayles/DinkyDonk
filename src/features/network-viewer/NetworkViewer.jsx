@@ -19,8 +19,6 @@ export default function NetworkViewer() {
   const [status, setStatus] = useState("Connecting to the desktop app...");
   const [audioSettings, setAudioSettings] = useState(defaultTimerSettings);
   const [volume, setVolume] = useState(defaultTimerSettings.volume);
-  const [wakeLockWarning, setWakeLockWarning] = useState(null);
-  const [wakeLockAttempt, setWakeLockAttempt] = useState(0);
   const viewerTimerSettings = useMemo(() => ({ ...audioSettings, volume }), [audioSettings, volume]);
 
   useEffect(() => {
@@ -29,15 +27,13 @@ export default function NetworkViewer() {
   }, [tournamentId]);
 
   useEffect(() => {
-    setWakeLockWarning(null);
     if (!tournament?.timerIsRunning) return undefined;
     return startViewerWakeLock({
       wakeLock: navigator.wakeLock,
       isSecureContext: window.isSecureContext,
       document,
-      onWarning: setWakeLockWarning,
     });
-  }, [tournament?.timerIsRunning, wakeLockAttempt]);
+  }, [tournament?.timerIsRunning]);
 
   useEffect(() => {
     let active = true;
@@ -154,16 +150,6 @@ export default function NetworkViewer() {
       aria-label="Read-only tournament timer"
     >
       {status && <p className="network-viewer-status" role="status">{status}</p>}
-      {wakeLockWarning && (
-        <div className="network-viewer-status" role="status">
-          {wakeLockWarning.message}
-          {wakeLockWarning.canRetry && (
-            <button type="button" onClick={() => setWakeLockAttempt((attempt) => attempt + 1)}>
-              Retry keep awake
-            </button>
-          )}
-        </div>
-      )}
       {timer.timerFullscreenError && <p className="timer-fullscreen-error" role="alert">{timer.timerFullscreenError}</p>}
       {tournament && (
         <div className="active-structure-panel timer-panel-content">

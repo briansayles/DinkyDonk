@@ -1,18 +1,5 @@
-export function startViewerWakeLock({ wakeLock, isSecureContext, document, onWarning }) {
-  if (!isSecureContext) {
-    onWarning({
-      message: "Keep awake is unavailable on HTTP network links. The screen may sleep; HTTPS or localhost is required.",
-      canRetry: false,
-    });
-    return () => {};
-  }
-  if (!wakeLock?.request) {
-    onWarning({
-      message: "Keep awake is not supported by this browser. The screen may sleep.",
-      canRetry: false,
-    });
-    return () => {};
-  }
+export function startViewerWakeLock({ wakeLock, isSecureContext, document }) {
+  if (!isSecureContext || !wakeLock?.request) return () => {};
 
   let stopped = false;
   let generation = 0;
@@ -28,12 +15,6 @@ export function startViewerWakeLock({ wakeLock, isSecureContext, document, onWar
 
   function onRelease() {
     sentinel = null;
-    if (!stopped && document.visibilityState === "visible") {
-      onWarning({
-        message: "Keep awake was stopped by the browser or device. The screen may sleep.",
-        canRetry: true,
-      });
-    }
   }
 
   function releaseCurrent() {
@@ -57,16 +38,10 @@ export function startViewerWakeLock({ wakeLock, isSecureContext, document, onWar
       if (lock.released) {
         lock.removeEventListener("release", onRelease);
         onRelease();
-      } else {
-        onWarning(null);
       }
     } catch (error) {
       if (!stopped && requestGeneration === generation && document.visibilityState === "visible") {
         console.error("Could not acquire the viewer screen wake lock.", error);
-        onWarning({
-          message: "Keep awake could not be enabled. The screen may sleep.",
-          canRetry: true,
-        });
       }
     }
   }

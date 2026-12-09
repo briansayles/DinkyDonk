@@ -243,6 +243,9 @@ export default function TournamentDirector() {
     bustoutCount: tournament.bustouts.length,
   };
   const summary = snapshot && getViewerSummary(snapshot);
+  const payoutTotal = summary?.payouts.reduce((sum, payout) => sum + payout, 0) ?? 0;
+  const payoutsMatchPrizePool = Boolean(summary) &&
+    Math.round(payoutTotal * 100) === Math.round(summary.totalPrizePool * 100);
   const entries = tournament ? [
     { label: "Buy-ins", field: "buyinCount", count: snapshot.buyinCount, cost: tournament.buyinCost, chips: tournament.startingChipstack },
     ...(tournament.addonsAllowed ? [{ label: "Add-ons", field: "addonCount", count: snapshot.addonCount, cost: tournament.addonCost, chips: tournament.addonChipstack }] : []),
@@ -263,7 +266,11 @@ export default function TournamentDirector() {
   return <main className="td-page">
     <header>
       <div className="td-brand">
-        <img src="/dinkydonk_logo_transparent_edges.png" alt="" />
+        <img
+          className="td-brand-icon"
+          src="/dinkydonk_logo_transparent_edges.png"
+          alt="DinkyDonk logo"
+        />
         <h1>Tournament Director</h1>
       </div>
       <div className="td-header-actions">
@@ -317,31 +324,16 @@ export default function TournamentDirector() {
       <div className="td-grid">
         <section className="td-card">
           <h3>Entries <span className="td-heading-actions"><button type="button" disabled={controls.saving} onClick={() => controls.resetEntryCounts(tournament)}>Reset</button>{collapseButton("entries")}</span></h3>
-          <div className="td-card-content td-scroll" tabIndex={0} role="region" aria-label="Entries details"><table className="td-entries-table"><thead><tr><th>Type</th><th>Count</th><th>Chips</th><th>Prize pool</th></tr></thead>
+          <div className="td-card-content td-scroll" tabIndex={0} role="region" aria-label="Entries details"><table className="td-entries-table"><thead><tr><th>Type</th><th>Count</th><th className="td-number">Chips</th><th className="td-number">Prize pool</th></tr></thead>
             {!collapsed.entries && <tbody>{entries.map((entry) => {
               const amounts = getEntryContributions(entry.count, entry.cost, entry.chips);
               return <tr key={entry.field}><th>{entry.label}</th><td>{field(entry.field, entry.count, { label: `${entry.label} count`, max: MAX_PARTICIPANT_COUNT, spinner: true, spinnerOnly: entry.field === "buyinCount" })}</td>
-                <td data-label="Chips">{amounts.chipsInPlay.toLocaleString()}</td><td data-label="Prize pool">{formatCurrency(amounts.contribution)}</td></tr>;
+                <td className="td-number" data-label="Chips">{amounts.chipsInPlay.toLocaleString()}</td><td className="td-number" data-label="Prize pool">{formatCurrency(amounts.contribution)}</td></tr>;
             })}
-            <tr><th>Other</th><td>—</td><td data-label="Chips">{field("otherChipstack", tournament.otherChipstack, { label: "Other chips", step: "any" })}</td>
-              <td data-label="Prize pool">{field("otherPrizePool", tournament.otherPrizePool, { label: "Other prize pool", step: "any" })}</td></tr></tbody>}
-            <tfoot><tr><th colSpan="2">Total</th><td data-label="Chips">{summary.totalChipsInPlay.toLocaleString()}</td><td data-label="Prize pool">{formatCurrency(summary.totalPrizePool)}</td></tr></tfoot>
+            <tr><th>Other</th><td>—</td><td className="td-number" data-label="Chips">{field("otherChipstack", tournament.otherChipstack, { label: "Other chips", step: "any" })}</td>
+              <td className="td-number" data-label="Prize pool">{field("otherPrizePool", tournament.otherPrizePool, { label: "Other prize pool", step: "any" })}</td></tr></tbody>}
+            <tfoot><tr><th colSpan="2">Total</th><td className="td-number" data-label="Chips">{summary.totalChipsInPlay.toLocaleString()}</td><td className="td-number" data-label="Prize pool">{formatCurrency(summary.totalPrizePool)}</td></tr></tfoot>
           </table></div>
-        </section>
-        <section className="td-card">
-          <h3>Bustouts <button type="button" disabled={controls.saving} onClick={() => controls.resetBustoutCount(tournament)}>Reset</button></h3>
-          <div className="td-card-content" tabIndex={0} role="region" aria-label="Bustouts details">
-            <div>Busted {field("bustoutCount", snapshot.bustoutCount, { label: "Bustouts count", max: Math.min(MAX_PARTICIPANT_COUNT, snapshot.buyinCount), spinner: true, spinnerOnly: true })}</div>
-            <p>Remaining: {summary.remainingPlayers.toLocaleString()}</p><p>Average chipstack: {summary.averageChipstack.toLocaleString()}</p>
-          </div>
-        </section>
-        <section className="td-card">
-          <h3>Tables <span className="td-heading-actions"><button type="button" disabled={controls.saving} onClick={() => controls.resetTables(tournament)}>Reset</button>{collapseButton("tables")}</span></h3>
-          <div className="td-card-content" tabIndex={0} role="region" aria-label="Tables details">
-            <div>Max per table {field("maxPlayersPerTable", maxPerTable, { label: "Maximum players per table", spinner: true })}</div>
-            <p>{tableCount.toLocaleString()} {tableCount === 1 ? "table" : "tables"}; {summary.remainingPlayers.toLocaleString()} players</p>
-            {!collapsed.tables && tableCount > 0 && <p>{largeTables > 0 && `${largeTables} of ${smallTable + 1}; `}{tableCount - largeTables} of {smallTable}</p>}
-          </div>
         </section>
         <section className="td-card">
           <h3>Payouts <span className="td-heading-actions"><button type="button" disabled={controls.saving || !tournament.allowPayoutOverride} onClick={() => controls.resetPayouts(tournament)}>Reset</button>{collapseButton("payouts")}</span></h3>
@@ -349,13 +341,33 @@ export default function TournamentDirector() {
             <div>Players paid {field("payoutPlaces", tournament.payoutPlaces || summary.defaultPayoutPlaces, {
               label: "Number of players paid", max: 1000, disabled: !tournament.allowPayoutOverride, spinner: true,
             })}</div>
-            {!collapsed.payouts && <table><thead><tr><th>Place</th><th>Payout</th></tr></thead>
-              <tbody>{summary.payouts.map((payout, index) => <tr key={index}><th>{index + 1}</th><td>{field("payout", payout, {
+            {!collapsed.payouts && <table className="td-payout-table"><thead><tr><th>Place</th><th className="td-number">Payout</th></tr></thead>
+              <tbody>{summary.payouts.map((payout, index) => <tr key={index}><th>{index + 1}</th><td className="td-number">{field("payout", payout, {
                 label: `Payout for place ${index + 1}`, step: "any", index,
                 payoutPlaces: summary.effectivePayoutPlaces, calculatedPayouts: summary.payouts,
                 disabled: !tournament.allowPayoutOverride,
               })}</td></tr>)}</tbody></table>}
-            <p>Total: {formatCurrency(summary.payouts.reduce((sum, payout) => sum + payout, 0))}</p>
+            <p className="td-payout-total">Total: {formatCurrency(payoutTotal)}
+              {payoutsMatchPrizePool && <span className="td-payout-match" role="img" aria-label="Payouts match the prize pool" title="Payouts match the prize pool">✓</span>}
+            </p>
+          </div>
+        </section>
+        <section className="td-card">
+          <h3>Tables <span className="td-heading-actions"><button type="button" disabled={controls.saving} onClick={() => controls.resetTables(tournament)}>Reset</button>{collapseButton("tables")}</span></h3>
+          <div className="td-card-content" tabIndex={0} role="region" aria-label="Tables details">
+            <div>Max per table {field("maxPlayersPerTable", maxPerTable, { label: "Maximum players per table", spinner: true })}</div>
+            <p>{tableCount.toLocaleString()} {tableCount === 1 ? "table" : "tables"}; {summary.remainingPlayers.toLocaleString()} players</p>
+            {!collapsed.tables && tableCount > 0 && <p>
+              {largeTables > 0 && `${largeTables} ${largeTables === 1 ? "table" : "tables"} of ${smallTable + 1}; `}
+              {tableCount - largeTables} {tableCount - largeTables === 1 ? "table" : "tables"} of {smallTable}
+            </p>}
+          </div>
+        </section>
+        <section className="td-card">
+          <h3>Bustouts <button type="button" disabled={controls.saving} onClick={() => controls.resetBustoutCount(tournament)}>Reset</button></h3>
+          <div className="td-card-content" tabIndex={0} role="region" aria-label="Bustouts details">
+            <div>Busted {field("bustoutCount", snapshot.bustoutCount, { label: "Bustouts count", max: Math.min(MAX_PARTICIPANT_COUNT, snapshot.buyinCount), spinner: true, spinnerOnly: true })}</div>
+            <p>Remaining: {summary.remainingPlayers.toLocaleString()}</p><p>Average chipstack: {summary.averageChipstack.toLocaleString()}</p>
           </div>
         </section>
       </div>

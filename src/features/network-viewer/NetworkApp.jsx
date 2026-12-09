@@ -1,16 +1,24 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import AboutPanel from "../about/AboutPanel";
 import SettingsPanel from "../settings/SettingsPanel";
 import { useTimerSettings } from "../settings/useTimerSettings";
 import { useTimer } from "../timer/useTimer";
 import TournamentManager from "../tournaments/TournamentManager";
 import { networkRequest } from "./networkRequest";
+import {
+  getNetworkAppHistoryState,
+  pushNetworkAppHistoryState,
+  replaceNetworkAppHistoryState,
+} from "./networkAppHistory";
 
 const tabs = ["Tournaments", "Settings", "About"];
 const emptyMessages = [];
 
 export default function NetworkApp() {
-  const [activeTab, setActiveTab] = useState("Tournaments");
+  const [activeTab, setActiveTab] = useState(() => {
+    const navigation = getNetworkAppHistoryState();
+    return tabs.includes(navigation?.tab) ? navigation.tab : tabs[0];
+  });
   const [activeTournamentId, setActiveTournamentId] = useState(null);
   const invokeCommand = useCallback(async (command, args) => {
     if (command === "load_timer_settings") return networkRequest("/api/app/settings");
@@ -29,6 +37,31 @@ export default function NetworkApp() {
     readOnly: true,
   });
 
+  useEffect(() => {
+    const navigation = getNetworkAppHistoryState();
+    if (!navigation || navigation.view === "editor") {
+      replaceNetworkAppHistoryState(activeTab);
+    }
+
+    function handlePopState(event) {
+      const previousNavigation = getNetworkAppHistoryState(event.state);
+      setActiveTab(
+        tabs.includes(previousNavigation?.tab)
+          ? previousNavigation.tab
+          : tabs[0],
+      );
+    }
+
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  function selectTab(tab) {
+    if (tab === activeTab) return;
+    pushNetworkAppHistoryState(tab);
+    setActiveTab(tab);
+  }
+
   return (
     <main className="container network-app">
       <header className="app-heading">
@@ -44,7 +77,7 @@ export default function NetworkApp() {
           <button key={tab} id={`network-tab-${tab.toLowerCase()}`}
             className={`tab-button${activeTab === tab ? " active" : ""}`}
             type="button" role="tab" aria-controls={`network-panel-${tab.toLowerCase()}`}
-            aria-selected={activeTab === tab} onClick={() => setActiveTab(tab)}>
+            aria-selected={activeTab === tab} onClick={() => selectTab(tab)}>
             {tab}
           </button>
         ))}

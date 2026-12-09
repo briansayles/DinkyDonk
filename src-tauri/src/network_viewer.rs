@@ -10,6 +10,8 @@ use crate::{
     database_path, read_app_data, storage,
 };
 
+const PREFERRED_NETWORK_PORT: u16 = 60884;
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ViewerStatus {
@@ -782,8 +784,24 @@ fn viewer_asset(path: &str) -> Option<(&str, &'static str)> {
     }
 }
 
+fn bind_network_server(preferred_port: u16) -> Result<Server, String> {
+    match Server::http((Ipv4Addr::UNSPECIFIED, preferred_port)) {
+        Ok(server) => Ok(server),
+        Err(preferred_error) => {
+            eprintln!(
+                "Could not bind network viewer to preferred port {preferred_port}: {preferred_error}. Trying an available port."
+            );
+            Server::http((Ipv4Addr::UNSPECIFIED, 0)).map_err(|fallback_error| {
+                format!(
+                    "Could not bind preferred port {preferred_port} ({preferred_error}) or an available port ({fallback_error})."
+                )
+            })
+        }
+    }
+}
+
 pub fn start(app: tauri::AppHandle) -> ViewerStatus {
-    let server = match Server::http((Ipv4Addr::UNSPECIFIED, 60884)) {
+    let server = match bind_network_server(PREFERRED_NETWORK_PORT) {
         Ok(server) => server,
         Err(error) => {
             return ViewerStatus {
@@ -876,6 +894,16 @@ mod tests {
     use super::*;
     use std::io::{Read, Write};
     use std::net::TcpStream;
+
+    #[test]
+    fn uses_an_available_port_when_the_preferred_port_is_unavailable() {
+        let occupied = Server::http((Ipv4Addr::UNSPECIFIED, 0)).unwrap();
+        let occupied_port = occupied.server_addr().to_ip().unwrap().port();
+        let fallback = bind_network_server(occupied_port).unwrap();
+        let fallback_port = fallback.server_addr().to_ip().unwrap().port();
+
+        assert_ne!(fallback_port, occupied_port);
+    }
 
     fn fixture_data() -> AppData {
         let tournament_data = crate::default_tournament_data();
