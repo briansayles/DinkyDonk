@@ -1,3 +1,13 @@
+/*
+ * Copyright © 2026 Brian Sayles
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * This file is part of DinkyDonk, free software licensed under the GNU Affero
+ * General Public License, version 3 or (at your option) any later version.
+ * It is distributed WITHOUT ANY WARRANTY. See the LICENSE file or
+ * <https://www.gnu.org/licenses/agpl-3.0.html> for details.
+ */
+
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getTournamentPageUrl } from "../network-viewer/viewerShare";
@@ -35,13 +45,8 @@ function NetworkViewerSettings({ activeTournamentId, showNetworkViewerQr, setTim
 
   return (
     <section className="settings-section" aria-labelledby="network-viewer-heading">
-      <h3 id="network-viewer-heading">Local network timer viewer</h3>
-      <p>The read-only timer viewer starts automatically while DinkyDonk is open.
-        Anyone who can reach this computer can view a tournament's timer,
-        chips, and aggregate entry and payout information; there is no password or encryption.
-        Tournament IDs do not provide access control.</p>
-      <label className="settings-switch">
-        <span>Show QR code for browser-based timer</span>
+      <h2 id="network-viewer-heading">Network settings</h2>      <label className="settings-switch">
+        <span>Show QR code for mobile devices on timer?</span>
         <input
           type="checkbox"
           role="switch"
@@ -52,27 +57,26 @@ function NetworkViewerSettings({ activeTournamentId, showNetworkViewerQr, setTim
               showNetworkViewerQr: event.target.checked,
             }))
           }
-          aria-label="Show QR code for browser-based timer"
+          aria-label="Show QR code for mobile devices on timer"
         />
         <span className="settings-switch-track" aria-hidden="true" />
       </label>
-      {error ? <p className="storage-error" role="alert">{error}</p> : !connection ? (
-        <p>Loading network addresses...</p>
-      ) : connection.urls.length ? (
-        <>
-          <p>Open one of these addresses on another device on the same network. When a tournament is active, its ID is included in the address:</p>
-          <ul>{connection.urls.map((url) => <li key={url}><code>{getTournamentPageUrl(url, activeTournamentId)}</code></li>)}</ul>
-          <p>Tournament director (anyone who can reach it can control the tournament and read participant records):</p>
-          <ul>{connection.urls.map((url) => <li key={url}><code>{getTournamentPageUrl(url, activeTournamentId, true)}</code></li>)}</ul>
-          <p>Tournament manager (anyone who can reach it can view, edit, and delete all tournaments and participant records):</p>
-          <ul>{connection.urls.map((url) => <li key={url}><code>{url}tournaments</code></li>)}</ul>
-          <p>Network app (anyone who can reach it can also change global settings):</p>
-          <ul>{connection.urls.map((url) => <li key={url}><code>{url}app</code></li>)}</ul>
-        </>
-      ) : (
-        <p>No IPv4 network address found. Connect to a network and refresh.</p>
+      <p>To allow mobile devices and/or other computers or display devices to connect to DinkyDonk, this computer's firewall needs to allow incoming connections on the port shown below (the port number is the part after the colon).
+      <br />If you are running DinkyDonk on this computer ONLY, you may not need to adjust your firewall settings.
+      <br />The address and port may change when the app or network restarts.
+      </p>
+      {connection && connection.urls.length > 0 && (
+        <ul>
+          {connection.urls.map((url) => (
+            <li key={url}>
+              <code>{getTournamentPageUrl(url, activeTournamentId)}</code>
+            </li>
+          ))}
+        </ul>
       )}
-      <p>A firewall may need to allow incoming connections. The address and port may change when the app or network restarts.</p>
+      {error && (
+        <p className="storage-error" role="alert">{error}</p>
+      )}
       <button type="button" onClick={refresh}>Refresh addresses</button>
     </section>
   );
@@ -110,23 +114,12 @@ export default function SettingsPanel({
         setTimerSettings={setTimerSettings}
         invokeCommand={invokeCommand}
       />
-      <section className="settings-section settings-directory-section" aria-labelledby="settings-directory-heading">
-        <h3 id="settings-directory-heading">Local database</h3>
-        <p>Tournaments and settings are stored on the computer running DinkyDonk.</p>
-        <div className="settings-directory-controls">
-          <div>
-            <p className="settings-directory-path">
-              {databasePath
-                ? formatSettingsDirectory(databasePath)
-                : "Loading database location..."}
-            </p>
-          </div>
-        </div>
-      </section>
       <section className="settings-audio-controls" aria-labelledby="settings-audio-heading">
-        <h3 id="settings-audio-heading">Audio settings</h3>
-        <p>Set the playback volume and spoken-announcement speed.</p>
-        <label className="settings-volume-control">
+        <h2 id="settings-audio-heading">Audio settings</h2>
+        <div className="settings-audio-columns">
+        <div className="settings-audio-speed">
+        <p>Set the spoken-announcement speed.</p>
+        {/* <label className="settings-volume-control">
           <span>Volume</span>
           <input
             type="range"
@@ -142,7 +135,7 @@ export default function SettingsPanel({
             }
             aria-label="Timer volume"
           />
-        </label>
+        </label> */}
         <label className="settings-volume-control">
           <span>Announcement Speed</span>
           <input
@@ -161,7 +154,7 @@ export default function SettingsPanel({
           />
           <output>{timerSettings.announcementSpeed.toFixed(2)}×</output>
         </label>
-      </section>
+        </div>
       <section className="settings-level-change" aria-labelledby="settings-level-change-heading">
         <h3 id="settings-level-change-heading">Level changes</h3>
         <p>Choose the alarm and spoken announcement used when a new level begins.</p>
@@ -305,11 +298,12 @@ export default function SettingsPanel({
         </label>
         <button type="button" onClick={previewCountdownWarning}>
           Test countdown warning
+          {timerSettings.countdownWarningSpeechEnabled &&
+            " and announcement"}{" "}
         </button>
       </div>
-      <p className="settings-save-status">
-        Settings save automatically in the local database.
-      </p>
+        </div>
+      </section>
     </div>
   );
 }

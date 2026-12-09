@@ -1,3 +1,13 @@
+/*
+ * Copyright © 2026 Brian Sayles
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * This file is part of DinkyDonk, free software licensed under the GNU Affero
+ * General Public License, version 3 or (at your option) any later version.
+ * It is distributed WITHOUT ANY WARRANTY. See the LICENSE file or
+ * <https://www.gnu.org/licenses/agpl-3.0.html> for details.
+ */
+
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -22,7 +32,6 @@ export function useTimer({
   clockOffsetMs = 0,
 }) {
   const [clockNowMs, setClockNowMs] = useState(() => Date.now() + clockOffsetMs);
-  const [timerMessageIndex, setTimerMessageIndex] = useState(0);
   const [timerChips, setTimerChips] = useState([]);
   const [timerFullscreenError, setTimerFullscreenError] = useState("");
   const [timerIsFullscreen, setTimerIsFullscreen] = useState(false);
@@ -96,7 +105,7 @@ export function useTimer({
         ? "yellow"
         : "red";
   const activeTimerMessageIndex = timerMessages.length
-    ? timerMessageIndex % timerMessages.length
+    ? Math.floor(currentElapsedMs / 10_000) % timerMessages.length
     : 0;
 
   useEffect(() => {
@@ -262,15 +271,6 @@ export function useTimer({
       window.removeEventListener("pagehide", releaseKeepAwake);
     };
   }, [activeTab, startedAt, readOnly]);
-
-  useEffect(() => {
-    const intervalId = window.setInterval(() => {
-      setTimerMessageIndex((index) =>
-        timerMessages.length ? (index + 1) % timerMessages.length : 0,
-      );
-    }, 10_000);
-    return () => window.clearInterval(intervalId);
-  }, [timerMessages.length]);
 
   useEffect(() => {
     function updateFullscreenState() {
@@ -714,6 +714,7 @@ export function useTimer({
     activeTimerMessageIndex,
     activeTimerMessage: timerMessages[activeTimerMessageIndex],
     currentLevel,
+    currentElapsedMs,
     elapsedMs,
     enableViewerAudio,
     enterTimerFullscreen,

@@ -1,3 +1,13 @@
+/*
+ * Copyright © 2026 Brian Sayles
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * This file is part of DinkyDonk, free software licensed under the GNU Affero
+ * General Public License, version 3 or (at your option) any later version.
+ * It is distributed WITHOUT ANY WARRANTY. See the LICENSE file or
+ * <https://www.gnu.org/licenses/agpl-3.0.html> for details.
+ */
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createGuidedTournamentStructure, createLevelBefore, createNextLevel } from "../../domain/tournament";
 import { MAX_PARTICIPANT_COUNT } from "../../domain/participants";
@@ -369,7 +379,6 @@ export default function TournamentManager({ embedded = false, onActiveTournament
       <a href="/app">App settings</a>
     </header>}
     <section className="tab-panel tournament-manager">
-      <p>Anyone on this network who can reach this page can view, edit, and delete tournaments and participant records. There is no password or encryption.</p>
       {controls.storageError && <p className="storage-error" role="alert">{controls.storageError}</p>}
       {error && !dialog && <p className="storage-error" role="alert">{error}</p>}
       {notice && <p className="storage-success" role="status">{notice}</p>}

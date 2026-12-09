@@ -1,3 +1,13 @@
+/*
+ * Copyright © 2026 Brian Sayles
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * This file is part of DinkyDonk, free software licensed under the GNU Affero
+ * General Public License, version 3 or (at your option) any later version.
+ * It is distributed WITHOUT ANY WARRANTY. See the LICENSE file or
+ * <https://www.gnu.org/licenses/agpl-3.0.html> for details.
+ */
+
 .logo.vite:hover {
   filter: drop-shadow(0 0 2em #747bff);
 }
@@ -189,7 +199,7 @@
   display: grid;
   justify-items: center;
   gap: 0.35rem;
-  max-width: 13rem;
+  max-width: 26rem;
   color: #f7f1df;
   overflow-wrap: anywhere;
 }
@@ -303,11 +313,11 @@
   opacity: 0;
   transition: opacity 1s ease;
   animation: timer-panel-color-cycle 240s linear infinite paused;
+  animation-delay: var(--timer-color-offset, 0ms);
 }
 
 .timer-tab-panel-active::before {
   opacity: 1;
-  animation-play-state: running;
 }
 
 .timer-tab-panel.timer-cursor-hidden,
@@ -317,7 +327,8 @@
 
 .timer-tab-panel-active {
   color: #fff;
-  animation: timer-complementary-text-color-cycle 240s linear infinite;
+  animation: timer-complementary-text-color-cycle 240s linear infinite paused;
+  animation-delay: var(--timer-color-offset, 0ms);
 }
 
 .timer-tab-panel-active :not(.timer-left-chips, .timer-left-chips *, .timer-fullscreen-error, .timer-payout-match) {
@@ -1955,6 +1966,7 @@
   border-top: 1px solid #d5d5d5;
 }
 
+.settings-section h2,
 .settings-section h3,
 .settings-section p,
 .settings-countdown-warning h3,
@@ -2050,9 +2062,13 @@
 }
 
 .settings-audio-controls {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  display: grid;
+  gap: 0.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid #d5d5d5;
 }
 
+.settings-audio-controls h2,
 .settings-audio-controls h3,
 .settings-audio-controls > p {
   grid-column: 1 / -1;
@@ -2238,11 +2254,6 @@
   display: block;
   width: 1.35rem;
   height: 1.35rem;
-}
-
-.tournament-card-director-icon {
-  width: 1.9rem;
-  height: auto;
 }
 
 .tournament-card-delete {

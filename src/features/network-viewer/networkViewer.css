@@ -1,3 +1,13 @@
+/*
+ * Copyright © 2026 Brian Sayles
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * This file is part of DinkyDonk, free software licensed under the GNU Affero
+ * General Public License, version 3 or (at your option) any later version.
+ * It is distributed WITHOUT ANY WARRANTY. See the LICENSE file or
+ * <https://www.gnu.org/licenses/agpl-3.0.html> for details.
+ */
+
 body {
   margin: 0;
 }
@@ -28,10 +38,44 @@ body {
 .network-viewer-summary {
   --network-viewer-row-gap: clamp(0.4rem, 1.5vh, 1.5rem);
   container-type: inline-size;
-  min-height: max-content;
+  min-height: 0;
   gap: var(--network-viewer-row-gap);
-  overflow-y: visible;
+  overflow: hidden;
   text-align: left;
+}
+
+.network-viewer-payouts {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 0.3rem;
+  overflow: hidden;
+}
+
+.network-viewer-payouts-divider {
+  width: 100%;
+  margin: 0.5rem 0;
+  border: 0;
+  border-top: 1px solid currentColor;
+  opacity: 0.35;
+  flex: 0 0 auto;
+}
+
+.network-viewer-payout-table-scroll {
+  width: 60%;
+  min-height: 4.5rem;
+  flex: 1 1 0;
+  align-self: center;
+}
+
+.network-viewer-payout-table {
+  height: 100%;
+  flex: 1 1 auto;
+}
+
+.network-viewer-payout-table tbody {
+  flex: 1 1 auto;
 }
 
 .network-viewer .timer-display {
@@ -124,7 +168,7 @@ body {
 
   .network-viewer-summary {
     min-height: 0;
-    overflow-y: auto;
+    overflow: hidden;
   }
 
   .network-viewer .timer-message {
@@ -132,8 +176,10 @@ body {
   }
 }
 
-.network-viewer-summary h2 {
-  font-size: clamp(0.9rem, 2vh, 1.4rem);
+.network-viewer-summary dl,
+.network-viewer-payout-table {
+  font-size: clamp(0.75rem, min(3.2vh, 6cqi), 2rem);
+  line-height: 1.15;
 }
 
 .network-viewer-summary dl {
@@ -141,8 +187,6 @@ body {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--network-viewer-row-gap) 0.4rem;
   margin: 0;
-  font-size: clamp(0.75rem, min(3.2vh, 6cqi), 2rem);
-  line-height: 1.15;
 }
 
 .network-viewer-summary dd {

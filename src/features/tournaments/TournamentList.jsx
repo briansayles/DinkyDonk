@@ -1,3 +1,13 @@
+/*
+ * Copyright © 2026 Brian Sayles
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * This file is part of DinkyDonk, free software licensed under the GNU Affero
+ * General Public License, version 3 or (at your option) any later version.
+ * It is distributed WITHOUT ANY WARRANTY. See the LICENSE file or
+ * <https://www.gnu.org/licenses/agpl-3.0.html> for details.
+ */
+
 import {
   formatChipNumber,
   formatChipStackTotal,
@@ -6,7 +16,7 @@ import {
   getChipSupportedPlayers,
   getMaxChipSupportedPlayers,
 } from "../../domain/tournament";
-import DirectorChairIcon from "../td/DirectorChairIcon";
+import DirectorClapboardIcon from "../td/DirectorClapboardIcon";
 
 function TournamentActionIcon({ name }) {
   return (
@@ -100,12 +110,11 @@ export default function TournamentList({
                             type="button"
                             disabled={saving}
                             aria-label={`Edit ${tournament.name}`}
-                            title="Edit"
+                            title="Edit tournament"
                             onClick={() => editTournament(tournament)}
                           >
                             <TournamentActionIcon name="edit" />
                           </button>
-                          {/* Temporarily removed; retain for possible restoration.
                           <button
                             className="tournament-card-action"
                             type="button"
@@ -116,16 +125,7 @@ export default function TournamentList({
                           >
                             <TournamentActionIcon name="copy" />
                           </button>
-                          <button
-                            className="tournament-card-action"
-                            type="button"
-                            disabled={saving}
-                            aria-label={`Export ${tournament.name} to CSV`}
-                            title="Export CSVs"
-                            onClick={() => onExportTournament(tournament)}
-                          >
-                            <TournamentActionIcon name="export" />
-                          </button>
+                          {/* Temporarily removed; retain for possible restoration.
                           <button
                             className="tournament-card-action"
                             type="button"
@@ -142,8 +142,18 @@ export default function TournamentList({
                             className="tournament-card-action"
                             type="button"
                             disabled={saving}
-                            aria-label={`View ${tournament.name} in browser`}
-                            title="View in browser"
+                            aria-label={`Open tournament director for ${tournament.name}`}
+                            title="Open tournament director"
+                            onClick={() => onOpenDirector(tournament.id)}
+                          >
+                            <DirectorClapboardIcon className="tournament-card-action-icon" />
+                          </button>
+                          <button
+                            className="tournament-card-action"
+                            type="button"
+                            disabled={saving}
+                            aria-label={`Open ${tournament.name} timer`}
+                            title="Open tournament timer"
                             onClick={() => onOpenViewer(tournament.id)}
                           >
                             <TournamentActionIcon name="timer" />
@@ -152,18 +162,18 @@ export default function TournamentList({
                             className="tournament-card-action"
                             type="button"
                             disabled={saving}
-                            aria-label={`Open tournament director for ${tournament.name}`}
-                            title="Open tournament director"
-                            onClick={() => onOpenDirector(tournament.id)}
+                            aria-label={`Export ${tournament.name} to CSV`}
+                            title="Export CSVs"
+                            onClick={() => onExportTournament(tournament)}
                           >
-                            <DirectorChairIcon className="tournament-card-action-icon tournament-card-director-icon" />
+                            <TournamentActionIcon name="export" />
                           </button>
                           <button
                             className="tournament-card-action tournament-card-delete"
                             type="button"
                             disabled={saving}
                             aria-label={`Delete ${tournament.name}`}
-                            title="Delete"
+                            title="Delete tournament"
                             onClick={() => deleteTournament(tournament.id)}
                           >
                             <TournamentActionIcon name="delete" />

@@ -1,3 +1,13 @@
+/*
+ * Copyright © 2026 Brian Sayles
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * This file is part of DinkyDonk, free software licensed under the GNU Affero
+ * General Public License, version 3 or (at your option) any later version.
+ * It is distributed WITHOUT ANY WARRANTY. See the LICENSE file or
+ * <https://www.gnu.org/licenses/agpl-3.0.html> for details.
+ */
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -6,6 +16,7 @@ import {
 } from "../../domain/tournament";
 import { MAX_PARTICIPANT_COUNT } from "../../domain/participants";
 import { defaultTimerSettings } from "../settings/timerSettings";
+import TimerIcon from "../timer/TimerIcon";
 import { useTimer } from "../timer/useTimer";
 import { useTournaments } from "../tournaments/useTournaments";
 import { getViewerSummary } from "../network-viewer/viewerSummary";
@@ -104,63 +115,6 @@ function EditableNumber({
       onPointerDown={(event) => { if (document.activeElement === inputRef.current) event.preventDefault(); }}
       onClick={() => adjust(1)}>+</button>
   </span>;
-}
-
-function VolumeControl() {
-  const [volume, setVolume] = useState(defaultTimerSettings.volume);
-  const [error, setError] = useState("");
-  const saved = useRef(null);
-  const loaded = useRef(false);
-  const pending = useRef(0);
-  const conflicted = useRef(false);
-  const queue = useRef(Promise.resolve());
-
-  useEffect(() => {
-    let active = true;
-    async function load() {
-      if (pending.current || conflicted.current) return;
-      try {
-        const settings = await request("/api/td/settings");
-        if (!active || pending.current || conflicted.current) return;
-        saved.current = settings;
-        loaded.current = true;
-        setVolume(settings?.volume ?? defaultTimerSettings.volume);
-        setError("");
-      } catch (error) {
-        console.error("Could not load volume.", error);
-        if (active) setError("Could not synchronize volume.");
-      }
-    }
-    load();
-    const interval = window.setInterval(load, 1000);
-    return () => { active = false; window.clearInterval(interval); };
-  }, []);
-
-  function changeVolume(value) {
-    setVolume(value);
-    if (!loaded.current || conflicted.current) {
-      setError("Reload the page before changing volume.");
-      return;
-    }
-    pending.current += 1;
-    queue.current = queue.current.then(async () => {
-      if (conflicted.current) return;
-      try {
-        saved.current = await request("/api/td/settings", { expected: saved.current, volume: value });
-        setError("");
-      } catch (error) {
-        console.error("Could not save volume.", error);
-        conflicted.current = true;
-        setError("Volume was not saved. Reload the page to use the latest settings.");
-      }
-    }).finally(() => { pending.current -= 1; });
-  }
-
-  return <div className="td-volume">
-    <label>Volume <input type="range" min="0" max="1" step="0.05" value={volume}
-      onChange={(event) => changeVolume(Number(event.target.value))} /></label>
-    {error && <p role="alert">{error}</p>}
-  </div>;
 }
 
 export default function TournamentDirector() {
@@ -274,8 +228,7 @@ export default function TournamentDirector() {
         <h1>Tournament Director</h1>
       </div>
       <div className="td-header-actions">
-        <a href="/tournaments">Tournaments</a>
-        <a href={getTournamentPageUrl("", tournamentId ?? tournament?.id)} target={getTimerWindowName(tournamentId ?? tournament?.id)}>View timer</a>
+        <a className="td-timer-link" href={getTournamentPageUrl("", tournamentId ?? tournament?.id)} target={getTimerWindowName(tournamentId ?? tournament?.id)}><TimerIcon name="timer" />View timer</a>
         {directorUrl ? (
           <a className="td-share" href={directorUrl} aria-label={`Open tournament director on mobile at ${directorUrl}`}>
             <QRCodeSVG value={directorUrl} size={112} marginSize={4} aria-hidden="true" />
@@ -306,20 +259,33 @@ export default function TournamentDirector() {
       <h2 title={tournament.name}>{tournament.name}</h2>
       <section className="td-card td-timer">
         <h3>Timer</h3>
+        <div className="td-timer-row">
+        <div className="td-transport">
+          <button type="button" disabled={controls.saving} onClick={timer.resetTimer} aria-label="Reset timer" title="Reset timer">
+            <TimerIcon name="reset" />
+          </button>
+          <button type="button" disabled={controls.saving} onClick={timer.jumpToPreviousLevel} aria-label="Rewind to previous level" title="Rewind to previous level">
+            <TimerIcon name="previous" />
+          </button>
+          <button type="button" disabled={controls.saving} onClick={timer.restartCurrentLevel} aria-label="Reset this level" title="Reset this level">
+            <TimerIcon name="rewind" />
+          </button>
+          <button className="td-transport-toggle" type="button" disabled={controls.saving} onClick={timer.toggleTimer}
+            aria-label={tournament.timerIsRunning ? "Pause timer" : "Play timer"}
+            title={tournament.timerIsRunning ? "Pause timer" : "Play timer"}>
+            <TimerIcon name={tournament.timerIsRunning ? "pause" : "play"} />
+          </button>
+          <button type="button" disabled={controls.saving} onClick={timer.jumpToNextLevel} aria-label="Jump to next level" title="Jump to next level">
+            <TimerIcon name="next" />
+          </button>
+        </div>
         <div className="td-timer-display">
           <p className="td-clock">{formatClock(timer.currentLevel?.remainingMs ?? 0)}</p>
           <p>{timer.currentLevel ? (timer.currentLevel.level.isBreak ? "Break" : formatBlinds(
             timer.currentLevel.level.smallBlind, timer.currentLevel.level.bigBlind, timer.currentLevel.level.ante,
           )) : "No timed levels"}</p>
         </div>
-        <div className="td-transport">
-          <button type="button" disabled={controls.saving} onClick={timer.resetTimer}>Reset</button>
-          <button type="button" disabled={controls.saving} onClick={timer.jumpToPreviousLevel}>Previous level</button>
-          <button type="button" disabled={controls.saving} onClick={timer.restartCurrentLevel}>Restart level</button>
-          <button type="button" disabled={controls.saving} onClick={timer.jumpToNextLevel}>Next level</button>
-          <button type="button" disabled={controls.saving} onClick={timer.toggleTimer}>{tournament.timerIsRunning ? "Pause" : "Play"}</button>
         </div>
-        <VolumeControl />
       </section>
       <div className="td-grid">
         <section className="td-card">
@@ -353,21 +319,21 @@ export default function TournamentDirector() {
           </div>
         </section>
         <section className="td-card">
-          <h3>Tables <span className="td-heading-actions"><button type="button" disabled={controls.saving} onClick={() => controls.resetTables(tournament)}>Reset</button>{collapseButton("tables")}</span></h3>
-          <div className="td-card-content" tabIndex={0} role="region" aria-label="Tables details">
-            <div>Max per table {field("maxPlayersPerTable", maxPerTable, { label: "Maximum players per table", spinner: true })}</div>
-            <p>{tableCount.toLocaleString()} {tableCount === 1 ? "table" : "tables"}; {summary.remainingPlayers.toLocaleString()} players</p>
-            {!collapsed.tables && tableCount > 0 && <p>
-              {largeTables > 0 && `${largeTables} ${largeTables === 1 ? "table" : "tables"} of ${smallTable + 1}; `}
-              {tableCount - largeTables} {tableCount - largeTables === 1 ? "table" : "tables"} of {smallTable}
-            </p>}
-          </div>
-        </section>
-        <section className="td-card">
           <h3>Bustouts <button type="button" disabled={controls.saving} onClick={() => controls.resetBustoutCount(tournament)}>Reset</button></h3>
           <div className="td-card-content" tabIndex={0} role="region" aria-label="Bustouts details">
             <div>Busted {field("bustoutCount", snapshot.bustoutCount, { label: "Bustouts count", max: Math.min(MAX_PARTICIPANT_COUNT, snapshot.buyinCount), spinner: true, spinnerOnly: true })}</div>
             <p>Remaining: {summary.remainingPlayers.toLocaleString()}</p><p>Average chipstack: {summary.averageChipstack.toLocaleString()}</p>
+          </div>
+        </section>
+        <section className="td-card">
+          <h3>Tables <button type="button" disabled={controls.saving} onClick={() => controls.resetTables(tournament)}>Reset</button></h3>
+          <div className="td-card-content" tabIndex={0} role="region" aria-label="Tables details">
+            <div>Max per table {field("maxPlayersPerTable", maxPerTable, { label: "Maximum players per table", spinner: true })}</div>
+            <p>{tableCount.toLocaleString()} {tableCount === 1 ? "table" : "tables"}; {summary.remainingPlayers.toLocaleString()} players</p>
+            {tableCount > 0 && <p>
+              {largeTables > 0 && `${largeTables} ${largeTables === 1 ? "table" : "tables"} of ${smallTable + 1}; `}
+              {tableCount - largeTables} {tableCount - largeTables === 1 ? "table" : "tables"} of {smallTable}
+            </p>}
           </div>
         </section>
       </div>

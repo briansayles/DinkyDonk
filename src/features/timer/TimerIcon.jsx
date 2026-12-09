@@ -1,3 +1,13 @@
+/*
+ * Copyright © 2026 Brian Sayles
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * This file is part of DinkyDonk, free software licensed under the GNU Affero
+ * General Public License, version 3 or (at your option) any later version.
+ * It is distributed WITHOUT ANY WARRANTY. See the LICENSE file or
+ * <https://www.gnu.org/licenses/agpl-3.0.html> for details.
+ */
+
 export default function TimerIcon({ name }) {
   return (
     <svg
@@ -25,6 +35,12 @@ export default function TimerIcon({ name }) {
             strokeWidth="2"
             strokeLinecap="round"
           />
+        </>
+      )}
+      {name === "timer" && (
+        <>
+          <circle cx="12" cy="13.5" r="7.5" fill="none" stroke="currentColor" strokeWidth="2" />
+          <path d="M12 9.5v4l2.5 1.5M9.5 3h5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
         </>
       )}
       {name === "collapse" && (

@@ -1,3 +1,13 @@
+/*
+ * Copyright © 2026 Brian Sayles
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * This file is part of DinkyDonk, free software licensed under the GNU Affero
+ * General Public License, version 3 or (at your option) any later version.
+ * It is distributed WITHOUT ANY WARRANTY. See the LICENSE file or
+ * <https://www.gnu.org/licenses/agpl-3.0.html> for details.
+ */
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Joyride, STATUS } from "react-joyride";
 import { invoke, isTauri } from "@tauri-apps/api/core";
@@ -72,6 +82,7 @@ function App() {
   const [networkAppUrls, setNetworkAppUrls] = useState([]);
   const [networkAppError, setNetworkAppError] = useState("");
   const [networkAppLoading, setNetworkAppLoading] = useState(true);
+  const networkAppAutoOpenedRef = useRef(false);
   const [minimumSplashTimeElapsed, setMinimumSplashTimeElapsed] =
     useState(false);
   const [editingId, setEditingId] = useState(null);
@@ -217,6 +228,21 @@ function App() {
       setNetworkAppError(`Could not open the browser app: ${error}`);
     }
   }
+
+  useEffect(() => {
+    if (
+      !startupReady ||
+      !isTauri() ||
+      networkAppLoading ||
+      !networkAppUrls.length ||
+      networkAppAutoOpenedRef.current
+    ) {
+      return;
+    }
+
+    networkAppAutoOpenedRef.current = true;
+    void openSplashBrowserApp(networkAppUrls[0]);
+  }, [startupReady, networkAppLoading, networkAppUrls]);
 
   useEffect(() => {
     if (!loadingTournaments && localStorage.getItem(userTourStorageKey) !== "true") {
@@ -884,6 +910,7 @@ function App() {
     finishTimerChipAnimation,
     hourProgress,
     jumpToNextLevel,
+    currentElapsedMs,
     jumpToPreviousLevel,
     minuteProgress,
     nextLevel,
@@ -1199,6 +1226,7 @@ function App() {
         className={`tab-panel${activeTab === "Timer" ? ` timer-tab-panel${startedAt !== null ? " timer-tab-panel-active" : ""}${timerCursorHidden ? " timer-cursor-hidden" : ""}` : ""}`}
         role={activeTab === "Timer" ? "region" : "tabpanel"}
         aria-label={activeTab === "Timer" ? "Tournament timer" : undefined}
+        style={{ "--timer-color-offset": `-${Math.floor(currentElapsedMs ?? 0) % 240_000}ms` }}
         aria-labelledby={
           activeTab === "Timer"
             ? undefined
@@ -1430,12 +1458,14 @@ function App() {
             <h2>Version {APP_VERSION}</h2>
             <p>DinkyDonk is Free and Open-Source software distributed under the GNU AGPL-3.0-or-later license.</p>
             <p>Copyright © 2026 Brian Sayles</p>
-            {!isTauri() && (
+            {!startupReady && (
               <div className="app-splash-loader" aria-hidden="true">
                 <span />
               </div>
             )}
-            {isTauri() ? (
+            {!startupReady || !isTauri() ? (
+              <span className="app-splash-status">Getting the table ready...</span>
+            ) : (
               <div className="app-splash-browser">
                 <h3>Open DinkyDonk in a browser</h3>
                 {networkAppUrls.length ? (
@@ -1476,8 +1506,6 @@ function App() {
                   </button>
                 )}
               </div>
-            ) : (
-              <span className="app-splash-status">Getting the table ready...</span>
             )}
           </div>
         </div>

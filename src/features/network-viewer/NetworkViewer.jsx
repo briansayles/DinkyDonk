@@ -1,3 +1,13 @@
+/*
+ * Copyright © 2026 Brian Sayles
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * This file is part of DinkyDonk, free software licensed under the GNU Affero
+ * General Public License, version 3 or (at your option) any later version.
+ * It is distributed WITHOUT ANY WARRANTY. See the LICENSE file or
+ * <https://www.gnu.org/licenses/agpl-3.0.html> for details.
+ */
+
 import { useEffect, useMemo, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { formatChipNumber, formatCurrency, sortChips, sortLevels } from "../../domain/tournament";
@@ -108,6 +118,9 @@ export default function NetworkViewer() {
   }, [tournamentId]);
 
   const summary = useMemo(() => tournament ? getViewerSummary(tournament) : null, [tournament]);
+  const payoutTotal = summary?.payouts.reduce((total, payout) => total + payout, 0) ?? 0;
+  const payoutsMatchPrizePool = summary !== null &&
+    Math.round(payoutTotal * 100) === Math.round(summary.totalPrizePool * 100);
   const { messages, averageChipstackMessage } = getTimerMessages({
     name: tournament?.name,
     startingPlayers: tournament?.buyinCount ?? 0,
@@ -147,6 +160,7 @@ export default function NetworkViewer() {
     <section
       ref={timer.timerPanelRef}
       className={`tab-panel timer-tab-panel network-viewer${timer.startedAt !== null ? " timer-tab-panel-active" : ""}`}
+      style={{ "--timer-color-offset": `-${Math.floor(timer.currentElapsedMs ?? 0) % 240_000}ms` }}
       aria-label="Read-only tournament timer"
     >
       {status && <p className="network-viewer-status" role="status">{status}</p>}
@@ -176,13 +190,47 @@ export default function NetworkViewer() {
             <div className="timer-right-middle timer-entry-column network-viewer-summary">
               {viewerShare}
               <dl>
-                <dt>Starting players</dt><dd>{formatChipNumber(tournament.buyinCount)}</dd>
-                <dt>Prize pool</dt><dd>{formatCurrency(summary.totalPrizePool)}</dd>
-                <dt>Players paid</dt><dd>{formatChipNumber(summary.effectivePayoutPlaces)}</dd>
-                <dt>Players remaining</dt><dd>{formatChipNumber(summary.remainingPlayers)}</dd>
                 <dt>Chips in play</dt><dd>{formatChipNumber(summary.totalChipsInPlay)}</dd>
-                <dt>Tables</dt><dd>{formatChipNumber(summary.tableCount)}</dd>
+                <dt>Starting players</dt><dd>{formatChipNumber(tournament.buyinCount)}</dd>
+                <dt>Players remaining</dt><dd>{formatChipNumber(summary.remainingPlayers)}</dd>
+                <dt>Players paid</dt><dd>{formatChipNumber(summary.effectivePayoutPlaces)}</dd>
               </dl>
+              <section className="network-viewer-payouts" aria-label="Payouts">
+                <hr className="network-viewer-payouts-divider" />
+                <div className="timer-payout-table-scroll network-viewer-payout-table-scroll" role="region" aria-label="Payout table">
+                  <table className="timer-payout-table network-viewer-payout-table">
+                    <thead>
+                      <tr><th scope="col">Place</th><th scope="col">Payout</th></tr>
+                    </thead>
+                    <tbody tabIndex={0}>
+                      {summary.payouts.map((payout, index) => (
+                        <tr key={index}>
+                          <th scope="row">{index + 1}</th>
+                          <td>{formatCurrency(payout)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot>
+                      <tr>
+                        <th scope="row">Total</th>
+                        <td className="timer-payout-total">
+                          {payoutsMatchPrizePool && (
+                            <span
+                              className="timer-payout-match"
+                              role="img"
+                              aria-label="Payouts match the prize pool"
+                              title="Payouts match the prize pool"
+                            >
+                              ✓
+                            </span>
+                          )}
+                          {formatCurrency(payoutTotal)}
+                        </td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              </section>
             </div>
             <div className="timer-bottom-center network-viewer-audio">
               {!timer.viewerAudioEnabled && (

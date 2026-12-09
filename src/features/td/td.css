@@ -1,3 +1,13 @@
+/*
+ * Copyright © 2026 Brian Sayles
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * This file is part of DinkyDonk, free software licensed under the GNU Affero
+ * General Public License, version 3 or (at your option) any later version.
+ * It is distributed WITHOUT ANY WARRANTY. See the LICENSE file or
+ * <https://www.gnu.org/licenses/agpl-3.0.html> for details.
+ */
+
 :root {
   color-scheme: dark;
   font-family: system-ui, sans-serif;
@@ -14,6 +24,8 @@ body { margin: 0; }
 .td-brand { display: flex; min-width: 0; align-items: center; gap: .4rem; }
 .td-brand-icon { display: block; width: 4.875rem; height: 4.875rem; flex: 0 0 auto; }
 .td-header-actions { display: flex; min-width: 0; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .75rem; }
+.td-timer-link { display: flex; flex-direction: column; align-items: center; gap: .2rem; }
+.td-timer-link .timer-icon { width: 2rem; height: 2rem; }
 .td-share { display: flex; width: min(112px, 24vw); flex: 0 0 auto; flex-direction: column; align-items: center; gap: .2rem; font-size: .75rem; line-height: 1.15; text-align: center; }
 .td-share svg { display: block; width: 100%; height: auto; }
 .td-share-warning { max-width: 9rem; margin: 0; font-size: .75rem; text-align: center; }
@@ -26,8 +38,9 @@ button { background: #244b63; color: white; border: 1px solid #6c94a7; border-ra
 button:disabled { opacity: .5; cursor: not-allowed; }
 input[type=number] { width: 7rem; max-width: 100%; padding: .4rem; border: 1px solid #78909c; border-radius: .3rem; background: #101923; color: white; }
 .td-spinner { display: inline-flex; align-items: center; gap: .2rem; }
-.td-spinner input[type=number] { width: 4.5rem; min-width: 0; text-align: center; appearance: textfield; -moz-appearance: textfield; }
-.td-spinner input::-webkit-inner-spin-button, .td-spinner input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.td-spinner input[type=number] { width: 4.5rem; min-width: 0; text-align: center; }
+input[type=number] { appearance: textfield; -moz-appearance: textfield; }
+input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .td-spinner button { min-width: 2.25rem; padding: .4rem; }
 .td-card { background: rgba(128, 128, 128, 0.25); border: 1px solid #405461; border-radius: .5rem; padding: .6rem; }
 .td-grid { display: grid; flex: 1; min-height: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr) auto; gap: .6rem; }
@@ -35,12 +48,15 @@ input[type=number] { width: 7rem; max-width: 100%; padding: .4rem; border: 1px s
 .td-card-content { min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .td-card-content p { margin: .45rem 0; }
 .td-timer { margin-bottom: .6rem; }
+.td-timer-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
 .td-timer-display { display: flex; align-items: baseline; gap: 1rem; }
 .td-timer-display p { margin: 0; }
 .td-clock { font-size: 2rem; font-weight: bold; margin: .25rem 0; font-variant-numeric: tabular-nums; }
-.td-transport { display: flex; flex-wrap: wrap; gap: .5rem; }
-.td-volume { margin-top: .5rem; }
-.td-volume label { display: flex; align-items: center; gap: .75rem; }
+.td-transport { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.td-transport button { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: auto; height: auto; padding: .35rem; }
+.td-transport .timer-icon { display: block; width: 1.25rem; height: 1.25rem; }
+.td-transport .td-transport-toggle { flex: 0 0 auto; width: auto; height: auto; padding: .45rem; border-radius: 50%; }
+.td-transport .td-transport-toggle .timer-icon { width: 1.5rem; height: 1.5rem; }
 .td-scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; margin-top: .3rem; text-align: left; }
 th, td { padding: .3rem; border-bottom: 1px solid #405461; }
@@ -61,8 +77,8 @@ th, td { padding: .3rem; border-bottom: 1px solid #405461; }
   .td-timer { margin-bottom: .4rem; }
   .td-clock { font-size: 1.5rem; }
   .td-transport { gap: .25rem; }
-  .td-transport button { flex: 1 1 auto; padding: .35rem; font-size: .8rem; }
-  .td-volume { margin-top: .25rem; }
+  .td-transport button { flex: 0 0 auto; padding: .35rem; font-size: .8rem; }
+  .td-transport .td-transport-toggle { flex: 0 0 auto; width: auto; height: auto; }
   .td-heading-actions { gap: .2rem; }
   .td-heading-actions button, h3 > button { padding: .3rem; font-size: .7rem; }
   .td-heading-actions .td-collapse { min-width: 2rem; font-size: 0; }

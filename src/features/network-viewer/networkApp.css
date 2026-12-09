@@ -1,3 +1,13 @@
+/*
+ * Copyright © 2026 Brian Sayles
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * This file is part of DinkyDonk, free software licensed under the GNU Affero
+ * General Public License, version 3 or (at your option) any later version.
+ * It is distributed WITHOUT ANY WARRANTY. See the LICENSE file or
+ * <https://www.gnu.org/licenses/agpl-3.0.html> for details.
+ */
+
 .network-app {
   height: auto;
   min-height: 100dvh;
@@ -23,6 +33,35 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+.network-app .settings-audio-columns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+.network-app .settings-audio-columns > * {
+  min-width: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.network-app .settings-audio-columns .settings-sound-select,
+.network-app .settings-audio-columns .settings-countdown-warning-seconds,
+.network-app .settings-audio-columns textarea {
+  width: 100%;
+  max-width: 100%;
+}
+
+.network-app .settings-audio-speed {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.network-app .settings-audio-speed p {
+  margin: 0;
+}
+
 .network-app .settings-panel code,
 .network-app .settings-directory-path {
   overflow-wrap: anywhere;
@@ -34,6 +73,12 @@
 
 .network-app .settings-switch input {
   flex-shrink: 0;
+}
+
+@media (max-width: 900px) {
+  .network-app .settings-audio-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 700px) {
