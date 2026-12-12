@@ -713,6 +713,10 @@ fn handle_request(
         )
     } else {
         match request.url().split('?').next().unwrap_or("") {
+            "/" => {
+                response(302, "text/plain; charset=utf-8", Vec::new())
+                    .with_header(Header::from_bytes("Location", "/app").expect("valid redirect"))
+            }
             "/api/timer" => match requested_tournament(request.url()) {
                 Err(error) => response(400, "text/plain; charset=utf-8", error.into_bytes()),
                 Ok(id) => match load_snapshot(id.as_deref()).and_then(|value| {
@@ -745,8 +749,6 @@ fn handle_request(
 
 fn viewer_asset(path: &str) -> Option<(&str, &'static str)> {
     match path {
-        "/" => Some(("network-viewer.html", "text/html; charset=utf-8")),
-        "/td" | "/td/" => Some(("td.html", "text/html; charset=utf-8")),
         "/app" | "/app/" => Some(("app.html", "text/html; charset=utf-8")),
         "/tournaments" | "/tournaments/" => Some(("tournaments.html", "text/html; charset=utf-8")),
         "/favicon.ico" => Some(("favicon.ico", "image/x-icon")),
@@ -1356,11 +1358,9 @@ mod tests {
 
     #[test]
     fn director_page_is_routable() {
-        assert_eq!(viewer_asset("/td").unwrap().0, "td.html");
         assert_eq!(viewer_asset("/app").unwrap().0, "app.html");
         assert_eq!(viewer_asset("/app/").unwrap().0, "app.html");
         assert_eq!(viewer_asset("/react.svg").unwrap().1, "image/svg+xml");
-        assert_eq!(viewer_asset("/td/").unwrap().0, "td.html");
         assert_eq!(
             viewer_asset("/tournament/abc").unwrap().0,
             "network-viewer.html"
@@ -1375,6 +1375,60 @@ mod tests {
         assert!(viewer_asset("/tournament/../td").is_none());
         assert_eq!(viewer_asset("/tournaments").unwrap().0, "tournaments.html");
         assert_eq!(viewer_asset("/tournaments/").unwrap().0, "tournaments.html");
+    }
+
+    #[test]
+    fn root_redirects_to_app_and_legacy_routes_are_not_served() {
+        let server = Server::http((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let address = server.server_addr().to_ip().unwrap();
+        let worker = std::thread::spawn(move || {
+            for _ in 0..10 {
+                let request = server.recv().unwrap();
+                handle_request(
+                    request,
+                    |_| panic!("unexpected timer request"),
+                    |path| match path {
+                        "app.html" => Some(b"app entry".to_vec()),
+                        "network-viewer.html" => Some(b"viewer entry".to_vec()),
+                        _ => None,
+                    },
+                );
+            }
+        });
+        let request = |method: &str, path: &str, host: &str| {
+            let mut stream = TcpStream::connect(address).unwrap();
+            stream
+                .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+                .unwrap();
+            write!(
+                stream,
+                "{method} {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n"
+            )
+            .unwrap();
+            let mut response = String::new();
+            stream.read_to_string(&mut response).unwrap();
+            response
+        };
+        for (path, host) in [
+            ("/", "192.168.1.25:60884"),
+            ("/?source=link", "localhost:12345"),
+            ("/?tournament=old-id", "localhost"),
+        ] {
+            let redirect = request("GET", path, host);
+            assert!(redirect.starts_with("HTTP/1.1 302"));
+            assert!(
+                redirect
+                    .to_ascii_lowercase()
+                    .contains("\r\nlocation: /app\r\n")
+            );
+        }
+        for path in ["/viewer", "/viewer/", "/td", "/td/?tournament=old-id"] {
+            assert!(request("GET", path, "localhost").starts_with("HTTP/1.1 404"));
+        }
+        assert!(request("GET", "/app", "localhost").contains("app entry"));
+        assert!(request("GET", "/missing", "localhost").starts_with("HTTP/1.1 404"));
+        assert!(request("POST", "/", "localhost").starts_with("HTTP/1.1 405"));
+        worker.join().unwrap();
     }
 
     #[test]
@@ -1523,7 +1577,7 @@ mod tests {
             stream.read_to_string(&mut response).unwrap();
             response
         }
-        let html = request(address, "GET", "/");
+        let html = request(address, "GET", "/tournament/example");
         assert!(html.starts_with("HTTP/1.1 200"));
         assert!(html.contains("viewer entry"));
         assert!(

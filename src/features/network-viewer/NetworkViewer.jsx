@@ -26,7 +26,7 @@ export default function NetworkViewer() {
   const tournamentId = getRequestedTournamentId(window.location);
   const [tournament, setTournament] = useState(null);
   const [showNetworkViewerQr, setShowNetworkViewerQr] = useState(false);
-  const [status, setStatus] = useState("Connecting to the desktop app...");
+  const [status, setStatus] = useState({ message: "Connecting to the desktop app...", missing: false });
   const [audioSettings, setAudioSettings] = useState(defaultTimerSettings);
   const [volume, setVolume] = useState(defaultTimerSettings.volume);
   const viewerTimerSettings = useMemo(() => ({ ...audioSettings, volume }), [audioSettings, volume]);
@@ -95,13 +95,16 @@ export default function NetworkViewer() {
               : null,
           };
         });
-        setStatus(snapshot ? "" : tournamentId === null
-          ? "No active tournament. Select one in the desktop app."
-          : "Tournament not found. It may have been deleted.");
+        setStatus({
+          message: snapshot ? "" : tournamentId === null
+            ? "No active tournament. Select one in the desktop app."
+            : "Tournament not found. It may have been deleted.",
+          missing: !snapshot,
+        });
       } catch (error) {
         if (active) {
           console.error("Could not synchronize the timer.", error);
-          setStatus("Connection lost. The displayed timer may be out of date; retrying...");
+          setStatus({ message: "Connection lost. The displayed timer may be out of date; retrying...", missing: false });
         }
       } finally {
         window.clearTimeout(requestTimeout);
@@ -163,7 +166,9 @@ export default function NetworkViewer() {
       style={{ "--timer-color-offset": `-${Math.floor(timer.currentElapsedMs ?? 0) % 240_000}ms` }}
       aria-label="Read-only tournament timer"
     >
-      {status && <p className="network-viewer-status" role="status">{status}</p>}
+      {status.message && <p className="network-viewer-status" role="status">
+        {status.message} {status.missing && <a href="/app">Go to home page</a>}
+      </p>}
       {timer.timerFullscreenError && <p className="timer-fullscreen-error" role="alert">{timer.timerFullscreenError}</p>}
       {tournament && (
         <div className="active-structure-panel timer-panel-content">

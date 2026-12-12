@@ -69,7 +69,7 @@ function NetworkViewerSettings({ activeTournamentId, showNetworkViewerQr, setTim
         <ul>
           {connection.urls.map((url) => (
             <li key={url}>
-              <code>{getTournamentPageUrl(url, activeTournamentId)}</code>
+              <code>{activeTournamentId ? getTournamentPageUrl(url, activeTournamentId) : new URL("app", url).toString()}</code>
             </li>
           ))}
         </ul>

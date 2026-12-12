@@ -14,11 +14,12 @@ export function getTournamentUrl(path, tournamentId) {
 }
 
 export function getTournamentPageUrl(base, tournamentId, director = false) {
+  if (tournamentId == null || tournamentId === "") {
+    throw new Error("A tournament ID is required.");
+  }
   const root = base.replace(/\/+$/, "");
-  const path = tournamentId == null
-    ? ""
-    : `/tournament/${encodeURIComponent(tournamentId)}`;
-  return `${root}${path}${director ? "/td" : path ? "" : "/"}`;
+  const path = `/tournament/${encodeURIComponent(tournamentId)}`;
+  return `${root}${path}${director ? "/td" : ""}`;
 }
 
 export function getTimerWindowName(tournamentId) {
@@ -31,7 +32,7 @@ export function openTournamentPageInNewTab(browser, tournamentId, director = fal
   tab.opener = null;
 }
 
-export function getRequestedTournamentId({ pathname, search }) {
+export function getRequestedTournamentId({ pathname }) {
   const match = /^\/tournament\/([^/]+)(?:\/td)?\/?$/.exec(pathname);
   if (match) {
     try {
@@ -41,21 +42,20 @@ export function getRequestedTournamentId({ pathname, search }) {
       return match[1];
     }
   }
-  return new URLSearchParams(search).get("tournament");
+  return null;
 }
 
-function getNetworkShareUrl({ hostname, origin, pathname }, tournamentId, director) {
+function getNetworkShareUrl({ hostname, origin }, tournamentId, director) {
   const host = hostname.toLowerCase();
   if (
+    tournamentId == null || tournamentId === "" ||
     host === "localhost" || host.endsWith(".localhost") ||
     /^127(?:\.\d{1,3}){3}$/.test(host) ||
     host === "[::1]" || host === "::1" || host === "0.0.0.0" || host === "[::]"
   ) {
     return null;
   }
-  return tournamentId == null
-    ? `${origin}${pathname}`
-    : getTournamentPageUrl(origin, tournamentId, director);
+  return getTournamentPageUrl(origin, tournamentId, director);
 }
 
 export function getViewerShareUrl(location, tournamentId) {

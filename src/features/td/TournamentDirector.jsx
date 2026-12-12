@@ -228,7 +228,7 @@ export default function TournamentDirector() {
         <h1>Tournament Director</h1>
       </div>
       <div className="td-header-actions">
-        <a className="td-timer-link" href={getTournamentPageUrl("", tournamentId ?? tournament?.id)} target={getTimerWindowName(tournamentId ?? tournament?.id)}><TimerIcon name="timer" />View timer</a>
+        {(tournamentId ?? tournament?.id) && <a className="td-timer-link" href={getTournamentPageUrl("", tournamentId ?? tournament?.id)} target={getTimerWindowName(tournamentId ?? tournament?.id)}><TimerIcon name="timer" />View timer</a>}
         {directorUrl ? (
           <a className="td-share" href={directorUrl} aria-label={`Open tournament director on mobile at ${directorUrl}`}>
             <QRCodeSVG value={directorUrl} size={112} marginSize={4} aria-hidden="true" />
@@ -252,9 +252,12 @@ export default function TournamentDirector() {
       }}>Reload latest tournament</button>
     </div>}
     {controls.loadingTournaments && <p>Connecting to the desktop app...</p>}
-    {!controls.loadingTournaments && !tournament && <p>{tournamentId === null
-      ? "No active tournament. Select one in the desktop app."
-      : "Tournament not found. It may have been deleted."}</p>}
+    {!controls.loadingTournaments && !tournament && <p>
+      {tournamentId === null
+        ? "No active tournament. Select one in the desktop app."
+        : "Tournament not found. It may have been deleted."}{" "}
+      <a href="/app">Go to home page</a>
+    </p>}
     {tournament && <>
       <h2 title={tournament.name}>{tournament.name}</h2>
       <section className="td-card td-timer">

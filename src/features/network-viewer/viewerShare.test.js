@@ -15,17 +15,18 @@ import {
   openTournamentPageInNewTab,
 } from "./viewerShare.js";
 
-test("viewer share URL preserves the network address, port and path", () => {
+test("viewer share URL uses a tournament ID and preserves the network address and port", () => {
   assert.equal(getViewerShareUrl({
     hostname: "192.168.10.25",
     origin: "http://192.168.10.25:60884",
-    pathname: "/",
-  }), "http://192.168.10.25:60884/");
+    pathname: "/tournament/one",
+  }, "one"), "http://192.168.10.25:60884/tournament/one");
   assert.equal(getViewerShareUrl({
     hostname: "timer.example.test",
     origin: "https://timer.example.test",
-    pathname: "/viewer",
-  }), "https://timer.example.test/viewer");
+    pathname: "/tournament/one",
+  }, "one"), "https://timer.example.test/tournament/one");
+  assert.equal(getViewerShareUrl({ hostname: "timer.example.test", origin: "https://timer.example.test" }, null), null);
 });
 
 test("network timer and director open their scoped pages in separate tabs", () => {
@@ -60,7 +61,7 @@ test("director QR links target the selected tournament and reject unshareable ho
     pathname: "/td",
   };
   assert.equal(getDirectorShareUrl(location, "one/two three"), "http://192.168.10.25:60884/tournament/one%2Ftwo%20three/td");
-  assert.equal(getDirectorShareUrl(location, null), "http://192.168.10.25:60884/td");
+  assert.equal(getDirectorShareUrl(location, null), null);
   assert.equal(getDirectorShareUrl({ ...location, hostname: "localhost" }, "one"), null);
 });
 
@@ -72,16 +73,17 @@ test("tournament links retain and encode the selected ID", () => {
   };
   assert.equal(getViewerShareUrl(location, "one/two three"), "http://192.168.10.25:60884/tournament/one%2Ftwo%20three");
   assert.equal(getTournamentPageUrl(location.origin, "one/two three", true), "http://192.168.10.25:60884/tournament/one%2Ftwo%20three/td");
-  assert.equal(getTournamentPageUrl("", null), "/");
-  assert.equal(getTournamentPageUrl("", null, true), "/td");
-  assert.equal(getTournamentUrl("/td", "one/two three"), "/td?tournament=one%2Ftwo+three");
+  assert.throws(() => getTournamentPageUrl("", null), /tournament ID is required/);
+  assert.throws(() => getTournamentPageUrl("", "", true), /tournament ID is required/);
+  assert.equal(getTournamentUrl("/api/td", "one/two three"), "/api/td?tournament=one%2Ftwo+three");
   assert.equal(getTournamentUrl("/api/td", null), "/api/td");
 });
 
-test("viewer and director paths select the same tournament and preserve old query links", () => {
+test("viewer and director select tournaments from scoped paths only", () => {
   assert.equal(getRequestedTournamentId({ pathname: "/tournament/one%2Ftwo%20three", search: "" }), "one/two three");
   assert.equal(getRequestedTournamentId({ pathname: "/tournament/one%2Ftwo%20three/td", search: "" }), "one/two three");
-  assert.equal(getRequestedTournamentId({ pathname: "/td", search: "?tournament=old-id" }), "old-id");
+  assert.equal(getRequestedTournamentId({ pathname: "/td", search: "?tournament=old-id" }), null);
+  assert.equal(getRequestedTournamentId({ pathname: "/", search: "?tournament=old-id" }), null);
   assert.equal(getRequestedTournamentId({ pathname: "/tournament/new-id/td", search: "?tournament=old-id" }), "new-id");
   assert.equal(getRequestedTournamentId({ pathname: "/", search: "" }), null);
 });
