@@ -863,3 +863,172 @@ export function hasSmallLevelChange(levels, index) {
 export function hasLargeLevelChange(levels, index) {
   return hasLevelChange(levels, index, true);
 }
+
+export function generateMysteryBounties(
+    totalPool,
+    numPlayers,
+    minBounty,
+    maxBounty,
+    skew = 1
+) {
+    const totalPoolCents = Math.round(totalPool * 100);
+    const minCents = Math.round(minBounty * 100);
+    const maxCents = Math.round(maxBounty * 100);
+
+    if (totalPoolCents < numPlayers * minCents) {
+        throw new Error("Pool too small.");
+    }
+
+    if (totalPoolCents > numPlayers * maxCents) {
+        throw new Error("Pool too large.");
+    }
+
+    if (skew <= 0) {
+        throw new Error("skew must be > 0");
+    }
+
+    // ----------------------------------------
+    // Generate Dirichlet-style weights
+    // ----------------------------------------
+
+    const weights = Array.from(
+        { length: numPlayers },
+        () => Math.pow(-Math.log(Math.random()), skew)
+    );
+
+    const weightSum =
+        weights.reduce((a, b) => a + b, 0);
+
+    const availablePool =
+        totalPoolCents -
+        numPlayers * minCents;
+
+    const ideal = weights.map(
+        w =>
+            minCents +
+            availablePool *
+                (w / weightSum)
+    );
+
+    // ----------------------------------------
+    // Project onto bounded simplex
+    // ----------------------------------------
+
+    const projected =
+        projectBoundedSimplex(
+            ideal,
+            totalPoolCents,
+            minCents,
+            maxCents
+        );
+
+    return projected.map(
+        cents => cents / 100
+    );
+}
+
+function projectBoundedSimplex(
+    values,
+    target,
+    lower,
+    upper
+) {
+    const n = values.length;
+
+    const x = [...values];
+
+    while (true) {
+        let fixedSum = 0;
+        let freeCount = 0;
+
+        const free = [];
+
+        for (let i = 0; i < n; i++) {
+            if (x[i] <= lower) {
+                x[i] = lower;
+                fixedSum += lower;
+            } else if (x[i] >= upper) {
+                x[i] = upper;
+                fixedSum += upper;
+            } else {
+                free.push(i);
+                freeCount++;
+            }
+        }
+
+        if (freeCount === 0) {
+            break;
+        }
+
+        const freeSum =
+            free.reduce(
+                (sum, i) => sum + x[i],
+                0
+            );
+
+        const adjustment =
+            (target -
+                fixedSum -
+                freeSum) /
+            freeCount;
+
+        let changed = false;
+
+        for (const i of free) {
+            const newValue =
+                x[i] + adjustment;
+
+            if (newValue < lower) {
+                x[i] = lower;
+                changed = true;
+            } else if (newValue > upper) {
+                x[i] = upper;
+                changed = true;
+            } else {
+                x[i] = newValue;
+            }
+        }
+
+        if (!changed) {
+            break;
+        }
+    }
+
+    // ----------------------------------------
+    // Convert to exact integer cents
+    // using largest remainder method
+    // ----------------------------------------
+
+    const floors =
+        x.map(v => Math.floor(v));
+
+    let remainder =
+        target -
+        floors.reduce(
+            (a, b) => a + b,
+            0
+        );
+
+    const fractions = x
+        .map((v, i) => ({
+            i,
+            frac: v - Math.floor(v)
+        }))
+        .sort(
+            (a, b) => b.frac - a.frac
+        );
+
+    for (
+        let k = 0;
+        k < remainder;
+        k++
+    ) {
+        floors[
+            fractions[
+                k % fractions.length
+            ].i
+        ]++;
+    }
+
+    return floors;
+}
