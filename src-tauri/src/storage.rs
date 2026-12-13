@@ -416,12 +416,14 @@ mod tests {
     fn settings() -> TimerSettings {
         TimerSettings {
             alarm_sound: "single-ding".to_string(),
+            alarm_custom_audio: None,
             volume: 0.5,
             spoken_announcement_enabled: false,
             announcement_speed: 1.0,
             announcement: "Level changed.".to_string(),
             countdown_warning_seconds: 10,
             countdown_warning_sound: "single-ding".to_string(),
+            countdown_warning_custom_audio: None,
             countdown_warning_speech_enabled: false,
             countdown_warning_announcement: "{seconds} seconds remaining.".to_string(),
             show_network_viewer_qr: true,

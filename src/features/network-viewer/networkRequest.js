@@ -8,9 +8,9 @@
  * <https://www.gnu.org/licenses/agpl-3.0.html> for details.
  */
 
-export async function networkRequest(path, body) {
+export async function networkRequest(path, body, timeoutMs = 8000) {
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 8000);
+  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(path, body === undefined ? {
       cache: "no-store", signal: controller.signal,

@@ -8,6 +8,8 @@
  * <https://www.gnu.org/licenses/agpl-3.0.html> for details.
  */
 
+import { loadCustomAudio } from "./customAudio.js";
+
 const alarmPatterns = {
   "single-ding": [
     { frequency: 880, start: 0, duration: 0.6, type: "sine", volume: 0.25 },
@@ -83,7 +85,7 @@ export function unlockViewerAudio(audioContext, speechSynthesis, Utterance) {
     : Promise.resolve();
 }
 
-export function playTimerAlarm(audioContext, volume, sound, onComplete, onError) {
+export function playTimerAlarm(audioContext, volume, sound, onComplete, onError, customAudio) {
   if (sound === "off") {
     onComplete();
     return;
@@ -98,7 +100,7 @@ export function playTimerAlarm(audioContext, volume, sound, onComplete, onError)
         return;
       }
       try {
-        playTimerAlarm(audioContext, volume, sound, onComplete, onError);
+        return playTimerAlarm(audioContext, volume, sound, onComplete, onError, customAudio);
       } catch (error) {
         console.error("Could not start timer alarm audio.", error);
         onError();
@@ -116,6 +118,26 @@ export function playTimerAlarm(audioContext, volume, sound, onComplete, onError)
     onError?.();
     onComplete();
     return;
+  }
+
+  if (sound === "custom") {
+    return Promise.resolve().then(async () => {
+      if (!customAudio?.id) throw new Error("Choose a custom audio file in Settings.");
+      const bytes = await loadCustomAudio(customAudio.id);
+      const buffer = await audioContext.decodeAudioData(bytes.slice(0));
+      const gain = audioContext.createGain();
+      gain.gain.setValueAtTime(volume, audioContext.currentTime);
+      gain.connect(audioContext.destination);
+      const source = audioContext.createBufferSource();
+      source.buffer = buffer;
+      source.connect(gain);
+      source.addEventListener("ended", onComplete, { once: true });
+      source.start();
+    }).catch((error) => {
+      console.error("Could not play custom timer audio.", error);
+      onError?.(error);
+      onComplete();
+    });
   }
 
   const notes = alarmPatterns[sound];

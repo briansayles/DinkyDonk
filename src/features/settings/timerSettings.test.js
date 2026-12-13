@@ -27,3 +27,17 @@ test("browser timer QR visibility defaults on and preserves the saved choice", (
     true,
   );
 });
+
+test("custom sounds and their separate files survive settings normalization", () => {
+  const level = { id: "one.wav", name: "level.wav" };
+  const warning = { id: "two.mp3", name: "warning.mp3" };
+  const settings = normalizeTimerSettings({
+    alarmSound: "custom", alarmCustomAudio: level,
+    countdownWarningSound: "custom", countdownWarningCustomAudio: warning,
+  });
+  assert.equal(settings.alarmSound, "custom");
+  assert.deepEqual(settings.alarmCustomAudio, level);
+  assert.equal(settings.countdownWarningSound, "custom");
+  assert.deepEqual(settings.countdownWarningCustomAudio, warning);
+  assert.equal(normalizeTimerSettings({}).alarmCustomAudio, null);
+});

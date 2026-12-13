@@ -1733,6 +1733,22 @@
   resize: vertical;
 }
 
+.settings-custom-audio-file {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.settings-custom-audio-file button {
+  flex-shrink: 0;
+}
+
+.settings-custom-audio-file span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .tournament-details-fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
