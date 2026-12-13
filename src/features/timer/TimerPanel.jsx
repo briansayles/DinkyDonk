@@ -10,7 +10,6 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import TimerIcon from "./TimerIcon";
-import TimerManagementControls from "./TimerManagementControls";
 import {
   formatBlinds,
   formatChipDenomination,
@@ -28,7 +27,7 @@ function formatOrdinalPlace(place) {
   return `${place.toLocaleString()}${suffix}`;
 }
 
-function TimerChip({ chip, onAnimationEnd, onDoubleClick }) {
+function TimerChip({ chip, onAnimationEnd }) {
   const chipRef = useRef(null);
 
   useLayoutEffect(() => {
@@ -89,8 +88,6 @@ function TimerChip({ chip, onAnimationEnd, onDoubleClick }) {
       role="img"
       aria-hidden={chip.isExiting}
       aria-label={`${formatChipDenomination(chip.denomination)} chip`}
-      title={onDoubleClick ? "Double-click to edit chip settings" : undefined}
-      onDoubleClick={onDoubleClick}
     >
       {formatChipDenomination(chip.denomination)}
     </div>
@@ -225,15 +222,13 @@ function useFitBlinds(value) {
   return [groupRef, valueRef];
 }
 
-function NextBlinds({ direction, value, onEditSection }) {
+function NextBlinds({ direction, value }) {
   const [groupRef, valueRef] = useFitBlinds(value);
 
   return (
     <div
       ref={groupRef}
       className="timer-next-blinds-group"
-      title={onEditSection ? "Double-click to edit the blinds schedule" : undefined}
-      onDoubleClick={onEditSection ? () => onEditSection("edit-entry-levels") : undefined}
     >
       <p ref={valueRef} className="timer-next-blinds">
         <AnimatedBlindValue
@@ -309,30 +304,19 @@ export default function TimerPanel({
   bountyNotification,
   children,
   currentLevel,
-  elapsedMs,
   headerActions,
   hourProgress,
-  management,
   minuteProgress,
   nextLevel,
-  onEditSection,
   onFinishChipAnimation,
-  onJumpToNextLevel,
-  onJumpToPreviousLevel,
-  onResetTimer,
-  onRestartCurrentLevel,
-  onSetTimerSettings,
   onToggleFullscreen,
-  onToggleTimer,
   progressColor,
   secondProgress,
   startedAt,
   timerChips,
   timerIsFullscreen,
   timerMessageCount,
-  timerSettings,
   totalDurationMs,
-  readOnly = false,
 }) {
   const currentLevelIndex = currentLevel?.index ?? null;
   const previousLevelIndexRef = useRef(currentLevelIndex);
@@ -416,7 +400,7 @@ export default function TimerPanel({
   useLayoutEffect(() => {
     const container = messageRef.current;
     const text = container?.firstElementChild;
-    if ((!readOnly && !bountyNotification) || !container || !text) return;
+    if (!container || !text) return;
 
     function fitMessage() {
       text.style.removeProperty("font-size");
@@ -450,7 +434,7 @@ export default function TimerPanel({
     return () => {
       observer.disconnect();
     };
-  }, [readOnly, hasCurrentLevel, activeTimerMessage, activeTimerMessageIndex, bountyNotification]);
+  }, [hasCurrentLevel, activeTimerMessage, activeTimerMessageIndex, bountyNotification]);
 
   const timerMessage = (
     <div ref={messageRef} className={`timer-message${bountyNotification ? " timer-bounty-notification" : ""}`} aria-live="polite">
@@ -474,9 +458,6 @@ export default function TimerPanel({
         <div
           ref={currentBlindsGroupRef}
           className="timer-blinds-group"
-          data-tour="timer-blinds"
-          title={!readOnly ? "Double-click to edit the blinds schedule" : undefined}
-          onDoubleClick={!readOnly ? () => onEditSection("edit-entry-levels") : undefined}
         >
           <div className="timer-current-blinds-content">
             <p ref={currentBlindsValueRef} className="timer-blinds" aria-hidden={!currentLevel}>
@@ -500,7 +481,6 @@ export default function TimerPanel({
             className="timer-qr-fullscreen-button"
             type="button"
             onClick={onToggleFullscreen}
-            data-tour="timer-fullscreen"
             aria-label={
               timerIsFullscreen ? "Exit Timer" : "Enter fullscreen"
             }
@@ -532,13 +512,11 @@ export default function TimerPanel({
           <NextBlinds
             direction={blindsDirection}
             value={nextBlindsText}
-            onEditSection={readOnly ? undefined : onEditSection}
           />
         ) : <div />}
         <a
           className="timer-qr-link"
           href="https://www.buymeacoffee.com/briansayles"
-          data-tour="timer-support"
           target="_blank"
           rel="noreferrer"
           aria-label="Support DinkyDonk on Buy Me a Coffee"
@@ -554,7 +532,6 @@ export default function TimerPanel({
         ref={chipContainerRef}
         className="timer-left-chips" 
         aria-label="Chips in use" 
-        data-tour="timer-chips"
         style={{ "--timer-chip-slots": Math.max(4, timerChips.length) }}
       >
         {timerChips.map((chip) => (
@@ -569,16 +546,12 @@ export default function TimerPanel({
             <TimerChip
               chip={chip}
               onAnimationEnd={onFinishChipAnimation}
-              onDoubleClick={!readOnly ? () => onEditSection("edit-entry-chips") : undefined}
             />
           </div>
         ))}
       </div>
       <div
         className="timer-clock-area"
-        data-tour="timer-clock-area"
-        title={!readOnly ? "Double-click to edit the blinds schedule" : undefined}
-        onDoubleClick={!readOnly ? () => onEditSection("edit-entry-levels") : undefined}
       >
         {currentLevel ? (
           <div className={`timer-countdown timer-progress-${progressColor}`}>
@@ -640,87 +613,7 @@ export default function TimerPanel({
           </>
         )}
       </div>
-      {management && <TimerManagementControls management={management} />}
       {children}
-      {!readOnly && <div
-        className="timer-bottom-center"
-        data-tour="timer-transport-controls"
-      >
-        <div className="timer-controls">
-          <button
-            className="timer-control-button"
-            type="button"
-            onClick={onResetTimer}
-            data-tour="timer-reset"
-            disabled={elapsedMs === 0 && startedAt === null}
-            aria-label="Reset timer"
-            title="Reset timer"
-          >
-            <TimerIcon name="reset" />
-          </button>
-          <button
-            className="timer-control-button"
-            type="button"
-            onClick={onJumpToPreviousLevel}
-            data-tour="timer-previous-level"
-            disabled={!currentLevel || currentLevel.index === 0}
-            aria-label="Rewind to previous level"
-            title="Rewind to previous level"
-          >
-            <TimerIcon name="previous" />
-          </button>
-          <button
-            className="timer-control-button"
-            type="button"
-            onClick={onRestartCurrentLevel}
-            data-tour="timer-reset-level"
-            disabled={!currentLevel}
-            aria-label="Reset this level"
-            title="Reset this level"
-          >
-            <TimerIcon name="rewind" />
-          </button>
-          <button
-            className="timer-toggle"
-            type="button"
-            onClick={onToggleTimer}
-            data-tour="timer-play-pause"
-            disabled={totalDurationMs === 0 && startedAt === null}
-            aria-label={startedAt === null ? "Play timer" : "Pause timer"}
-            title={startedAt === null ? "Play timer" : "Pause timer"}
-          >
-            <TimerIcon name={startedAt === null ? "play" : "pause"} />
-          </button>
-          <button
-            className="timer-control-button"
-            type="button"
-            onClick={onJumpToNextLevel}
-            data-tour="timer-next-level"
-            disabled={!nextLevel}
-            aria-label="Jump to next level"
-            title="Jump to next level"
-          >
-            <TimerIcon name="next" />
-          </button>
-          <label className="timer-volume-control" data-tour="timer-volume">
-            <span>Volume</span>
-            <input
-              type="range"
-              min="0"
-              max="1"
-              step="0.01"
-              value={timerSettings.volume}
-              onChange={(event) =>
-                onSetTimerSettings((current) => ({
-                  ...current,
-                  volume: Number(event.target.value),
-                }))
-              }
-              aria-label="Timer volume"
-            />
-          </label>
-        </div>
-      </div>}
     </div>
   );
 }

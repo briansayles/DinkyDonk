@@ -199,13 +199,11 @@ export default function NetworkViewer() {
       {tournament && (
         <div className="active-structure-panel timer-panel-content">
           <TimerPanel
-            readOnly
             activeTimerMessage={message}
             activeTimerMessageIndex={timer.activeTimerMessageIndex}
             timerMessageCount={messages.length}
             bountyNotification={bountyNotifications[0]}
             currentLevel={timer.currentLevel}
-            elapsedMs={timer.elapsedMs}
             headerActions={
               <div className="network-viewer-sound-controls">
                 <button className="timer-qr-fullscreen-button" type="button"
@@ -248,7 +246,6 @@ export default function NetworkViewer() {
             startedAt={timer.startedAt}
             timerChips={timer.timerChips}
             timerIsFullscreen={timer.timerIsFullscreen}
-            timerSettings={defaultTimerSettings}
             totalDurationMs={timer.totalDurationMs}
           >
             <div className="timer-right-middle timer-entry-column network-viewer-summary">

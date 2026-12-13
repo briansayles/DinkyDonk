@@ -15,7 +15,7 @@ const features = [
   ],
   [
     "Timer controls",
-    "Play and pause, reset or restart a level, jump between levels, and use fullscreen mode.",
+    "Use the browser director to play, pause, reset, or jump between levels, and display the timer fullscreen.",
   ],
   [
     "Chip display",
@@ -59,7 +59,7 @@ const features = [
   ],
   [
     "Keep-awake support",
-    "Keep the display and system awake while the timer is visible.",
+    "The browser timer requests a screen wake lock when supported in a secure context.",
   ],
 ];
 
@@ -74,7 +74,7 @@ export default function AboutPanel() {
         />
         <h2>Version {APP_VERSION}</h2>
         <p>
-            DinkyDonk is a free and open-source desktop poker tournament manager and timer built with Tauri, React, and Vite.
+            DinkyDonk is a free and open-source poker tournament manager and timer with a desktop host and browser interface, built with Tauri, React, and Vite.
         </p>
       </header>
 

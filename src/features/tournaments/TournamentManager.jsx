@@ -12,7 +12,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createGuidedTournamentStructure, createLevelBefore, createNextLevel } from "../../domain/tournament";
 import { MAX_PARTICIPANT_COUNT } from "../../domain/participants";
 import { createTournamentCsvExports, sanitizeTournamentCsvFilename } from "../../domain/tournamentCsv";
-import { getTournamentPageUrl, openTournamentPageInNewTab } from "../network-viewer/viewerShare";
+import { openTournamentPageInNewTab } from "../network-viewer/viewerShare";
 import { networkRequest as request } from "../network-viewer/networkRequest";
 import {
   getNetworkAppHistoryState,
@@ -375,12 +375,6 @@ export default function TournamentManager({ embedded = false, onActiveTournament
     }
   }
 
-  async function openViewer(id) {
-    if (await controls.persistTournamentData(controls.tournaments, id, controls.tournaments, controls.activeTournamentId, true)) {
-      window.location.assign(getTournamentPageUrl("", id));
-    }
-  }
-
   function openNetworkPage(id, director = false) {
     setError("");
     try {
@@ -445,7 +439,7 @@ export default function TournamentManager({ embedded = false, onActiveTournament
         expandedTournamentId={controls.expandedTournamentId} loadingTournaments={controls.loadingTournaments}
         onExportTournament={exportTournament}
         onOpenDirector={(id) => openNetworkPage(id, true)}
-        onOpenViewer={openNetworkPage} onSetActive={openViewer} saving={controls.saving}
+        onOpenViewer={openNetworkPage} saving={controls.saving}
         setExpandedTournamentId={controls.setExpandedTournamentId} tournaments={controls.tournaments}
       />
     </section>

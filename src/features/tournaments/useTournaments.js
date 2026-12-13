@@ -44,7 +44,7 @@ function getBustoutUpdates(tournament, count, timestamp = Date.now()) {
   };
 }
 
-export function useTournaments({ invokeCommand = invoke, now = Date.now, reconcilePayouts = true, generateMysteryBounties = false, generateMysteryBountiesOnPoll = false } = {}) {
+export function useTournaments({ invokeCommand = invoke, now = Date.now, reconcilePayouts = true, generateMysteryBounties = false, generateMysteryBountiesOnPoll = false, notifyMysteryBounties = true } = {}) {
   const [tournaments, setTournaments] = useState([]);
   const [activeTournamentId, setActiveTournamentId] = useState(null);
   const [expandedTournamentId, setExpandedTournamentId] = useState(null);
@@ -74,7 +74,7 @@ export function useTournaments({ invokeCommand = invoke, now = Date.now, reconci
 
   function applyTournamentData(savedTournaments) {
     const observed = observedTournamentDataRef.current;
-    if (generateMysteryBounties && observed &&
+    if (generateMysteryBounties && notifyMysteryBounties && observed &&
         observed.activeTournamentId === savedTournaments.activeTournamentId) {
       const previous = observed.tournaments.find((item) => item.id === observed.activeTournamentId);
       const current = savedTournaments.tournaments.find((item) => item.id === savedTournaments.activeTournamentId);

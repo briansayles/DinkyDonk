@@ -40,7 +40,7 @@
 
 - **Local tournament manager:** Open `/tournaments` on the same network to create, edit, copy, delete, and export tournament structures, or open their timers and directors in new browser tabs without changing the active tournament. Editor saves preserve concurrent director updates; conflicting edits to the same setting are rejected. **There is no password or encryption: anyone who can reach the port can view and modify all tournaments and participant records, including deleting tournaments.** Use it only on a trusted network and restrict access with firewall rules. CSV exports download through the browser.
 
-- **Network app:** The desktop app stays on its startup splash and shows links and QR codes for opening `/app` in a browser on the local network. Opening the server address without a path redirects to `/app`. The browser app provides the Tournaments, Settings, and About tabs. Settings changes affect the desktop and all viewers; alarm tests play on the browser device. **Anyone who can reach the port can view and change global settings, see the host database path, and view, change, or delete tournaments and participant records. There is no password or encryption.** Use only on a trusted network and restrict access with firewall rules.
+- **Network app:** The desktop app shows its startup page with links and QR codes for opening `/app` in a browser on the local network. All tournament management, settings, and timer screens are browser-based; keep the desktop app running to host them. Opening the server address without a path redirects to `/app`. Settings changes affect all viewers; alarm tests play on the browser device. **Anyone who can reach the port can view and change global settings, see the host database path, and view, change, or delete tournaments and participant records. There is no password or encryption.** Use only on a trusted network and restrict access with firewall rules.
 
 - **Alarms and announcements:** Configure level-change and countdown-warning sounds, spoken announcements, volume, and speech speed. Either alarm can use an imported WAV or MP3 file (up to 5 MB); use the test buttons to check playback. The app copies imported files into the `audio` folder alongside its database, so back up that folder as well as the database. Network viewers can download selected audio and must enable sound individually; format support varies by browser. Imported files are accessible to network users on the trusted network.
 
@@ -70,14 +70,14 @@
   8. When the timer is paused, the background color is set to grey and a 'timer paused' banner is displayed over the current blinds
   9. When the desktop timer is running and visible, the app requests that the screen stay awake
 
-- **Buyin Management** The timer screen is your place for entering buyins, rebuys, addons, and other prize pool or chips in play additions, all via simple spinner controls...or use the network-accessible tournament director's dashboard
+- **Buyin Management** Use the tournament director to enter buyins, rebuys, addons, and other prize pool or chips in play additions via spinner controls.
 
 - **Payouts Management** The paytable is automatically created based on your entries in the structure editor:
   1. Percent of players to be paid, and
   2. Paytable shape (flat, balanced or top heavy)
-If the paytable is allowed to be over-ridden, it can be edited on the timer screen via spinners for number to be paid and for each place's payout, or via the network-accessible tournament director's dashboard
+If the paytable is allowed to be over-ridden, it can be edited in the tournament director via spinners for number to be paid and for each place's payout.
 
-- **Bustouts Management** Use the bustouts spinner on the timer screen to record bustouts, or use the network-accessible tournament director's dashboard
+- **Bustouts Management** Use the bustouts spinner in the tournament director to record bustouts.
 
 - **Tables Management** The program doesn't currently support tracking players individually, so table/seat assignments aren't feasible, but the program does show the number of tables needed with x players and x-1 players in order to be balanced, given the maximum players per table entered on the timer screen
 

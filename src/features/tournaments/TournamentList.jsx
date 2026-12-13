@@ -52,12 +52,6 @@ function TournamentActionIcon({ name }) {
           <path d="M12 7v5l3 2" />
         </>
       )}
-      {name === "browser" && (
-        <>
-          <circle cx="12" cy="12" r="9" />
-          <path d="M3 12h18M12 3c-3 3-3 15 0 18M12 3c3 3 3 15 0 18" />
-        </>
-      )}
       {name === "delete" && (
         <path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 3v7m4-7v7" />
       )}
@@ -76,7 +70,6 @@ export default function TournamentList({
   onExportTournament,
   onOpenDirector,
   onOpenViewer,
-  onSetActive,
   saving,
   setExpandedTournamentId,
   tournaments,
@@ -85,11 +78,11 @@ export default function TournamentList({
     <>
             {!draft &&
               (!loadingTournaments && tournaments.length === 0 ? (
-                <p className="empty-state" data-tour="empty-structures">
+                <p className="empty-state">
                   No tournament structures yet.
                 </p>
               ) : tournaments.length > 0 ? (
-                <ul className="tournament-list" data-tour="saved-structures">
+                <ul className="tournament-list">
                   {tournaments.map((tournament) => {
                     const colorUpsByLevel = getChipColorUpsByLevel(
                       tournament.chips ?? [],
@@ -125,19 +118,6 @@ export default function TournamentList({
                           >
                             <TournamentActionIcon name="copy" />
                           </button>
-                          {/* Temporarily removed; retain for possible restoration.
-                          <button
-                            className="tournament-card-action"
-                            type="button"
-                            disabled={saving}
-                            aria-label={`Go to timer for ${tournament.name}`}
-                            title="Go to Timer"
-                            aria-pressed={isActive}
-                            onClick={() => onSetActive(tournament.id)}
-                          >
-                            <TournamentActionIcon name="timer" />
-                          </button>
-                          */}
                           <button
                             className="tournament-card-action"
                             type="button"

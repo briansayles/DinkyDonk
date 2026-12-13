@@ -25,13 +25,14 @@ test("optional timer header actions precede fullscreen without affecting other t
   });
   try {
     const { default: TimerPanel } = await server.ssrLoadModule("/src/features/timer/TimerPanel.jsx");
-    const props = { readOnly: true, timerChips: [], timerSettings: {}, totalDurationMs: 0 };
+    const props = { timerChips: [], totalDurationMs: 0 };
     const action = createElement("button", { "aria-label": "Enable sound" });
     const html = renderToStaticMarkup(createElement(TimerPanel, { ...props, headerActions: action }));
     assert.match(html, /timer-current-blinds-row-extra-actions/);
     assert.match(html, /aria-label="Enable sound"[\s\S]*aria-label="Enter fullscreen"/);
     const defaultHtml = renderToStaticMarkup(createElement(TimerPanel, props));
     assert.doesNotMatch(defaultHtml, /timer-current-blinds-row-extra-actions|aria-label="Enable sound"/);
+    assert.doesNotMatch(defaultHtml, /aria-label="(?:Play|Pause|Reset) timer"/);
     for (const [amount, expected, place, ordinal] of [
       [5, "5.00", 2, "2nd"], [5.1, "5.10", 3, "3rd"],
       [5.12, "5.12", 4, "4th"], [5, "5.00", 11, "11th"],
@@ -47,24 +48,6 @@ test("optional timer header actions precede fullscreen without affecting other t
       assert.ok(banner.includes(`for ${ordinal} place knockout`));
     }
 
-    const { default: TimerManagementControls } = await server.ssrLoadModule("/src/features/timer/TimerManagementControls.jsx");
-    const management = {
-      activeEntryCountDrafts: {}, bounty: { prizePool: 50 }, bustoutCount: 0,
-      averageChipstack: 0, defaultPayoutPlaces: 0, effectivePayoutPlaces: 0,
-      entriesCollapsed: true, tablesCollapsed: true, payoutsCollapsed: true,
-      payoutPlaces: 0, payoutTotal: 0, remainingPlayers: 0, startingPlayers: 0,
-      totalChipsInPlay: 0, totalPlayersAtTables: 0, totalPrizePool: 0, totalTableCount: 0,
-      tournamentState: {
-        activeTournament: { id: "one", bountiesEnabled: true },
-        tableMaxDrafts: {}, payoutPlaceDrafts: {},
-      },
-    };
-    const plain = renderToStaticMarkup(createElement(TimerManagementControls, { management }));
-    assert.doesNotMatch(plain, /timer-bounty-pulse/);
-    const pulsing = renderToStaticMarkup(createElement(TimerManagementControls, {
-      management: { ...management, bountyTriggered: true },
-    }));
-    assert.match(pulsing, /class="timer-bounty-pulse">Bounty prize pool<\/th><td class="timer-bounty-pulse">/);
   } finally {
     await server.close();
   }
