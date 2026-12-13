@@ -8,9 +8,51 @@
  * <https://www.gnu.org/licenses/agpl-3.0.html> for details.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getTournamentPageUrl } from "../network-viewer/viewerShare";
+import { importCustomAudio } from "../timer/customAudio";
+
+function CustomAudioInput({ label, audio, onImported, onUploadingChange, invokeCommand }) {
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState("");
+  const fileInputRef = useRef(null);
+  const filenameId = useId();
+
+  async function handleFile(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setUploading(true);
+    onUploadingChange(true);
+    setError("");
+    try {
+      onImported(await importCustomAudio(file, invokeCommand));
+    } catch (failure) {
+      console.error("Could not import custom audio.", failure);
+      setError(`Could not import audio: ${failure instanceof Error ? failure.message : String(failure)}`);
+    } finally {
+      setUploading(false);
+      onUploadingChange(false);
+    }
+  }
+
+  return (
+    <div>
+      <div className="form-field">
+        <span>{label} (WAV or MP3, maximum 5 MB)</span>
+        <div className="settings-custom-audio-file">
+          <button type="button" aria-label={`Choose ${label.toLowerCase()} file`} aria-describedby={filenameId}
+            onClick={() => fileInputRef.current?.click()} disabled={uploading}>Choose file</button>
+          <span id={filenameId} aria-live="polite">{uploading ? "Importing audio..." : audio?.name ?? "No file chosen"}</span>
+          <input ref={fileInputRef} type="file" accept=".wav,.mp3,audio/wav,audio/mpeg"
+            onChange={handleFile} disabled={uploading} hidden />
+        </div>
+      </div>
+      {error && <p className="storage-error" role="alert">{error}</p>}
+    </div>
+  );
+}
 
 function formatSettingsDirectory(directory) {
   const uncPrefix = "\\\\?\\UNC\\";
@@ -96,6 +138,23 @@ export default function SettingsPanel({
   timerSettingsLoaded,
   invokeCommand = invoke,
 }) {
+  const [pendingCustom, setPendingCustom] = useState({ level: false, warning: false });
+  const [uploading, setUploading] = useState({ level: false, warning: false });
+
+  function selectSound(event, kind, soundField, audioField) {
+    const sound = event.target.value;
+    const needsFile = sound === "custom" && !timerSettings[audioField];
+    setPendingCustom((current) => ({ ...current, [kind]: needsFile }));
+    if (!needsFile) {
+      setTimerSettings((current) => ({ ...current, [soundField]: sound }));
+    }
+  }
+
+  function audioImported(kind, soundField, audioField, audio) {
+    setTimerSettings((current) => ({ ...current, [soundField]: "custom", [audioField]: audio }));
+    setPendingCustom((current) => ({ ...current, [kind]: false }));
+  }
+
   return (
     <div className="settings-panel">
       {timerSettingsError && (
@@ -162,13 +221,9 @@ export default function SettingsPanel({
         Level-change alarm
         <select
           className="settings-sound-select"
-          value={timerSettings.alarmSound}
-          onChange={(event) =>
-            setTimerSettings((current) => ({
-              ...current,
-              alarmSound: event.target.value,
-            }))
-          }
+          value={pendingCustom.level ? "custom" : timerSettings.alarmSound}
+          disabled={uploading.level}
+          onChange={(event) => selectSound(event, "level", "alarmSound", "alarmCustomAudio")}
         >
           <option value="single-ding">Single ding</option>
           <option value="double-ding">Ding ding</option>
@@ -177,9 +232,17 @@ export default function SettingsPanel({
           <option value="hockey-horn">Hockey goal horn</option>
           <option value="train-whistle">Train whistle</option>
           <option value="ship-horn">Ship horn</option>
+          <option value="custom">Custom audio</option>
           <option value="off">Off (announcement only)</option>
         </select>
       </label>
+      {(pendingCustom.level || timerSettings.alarmSound === "custom") && <CustomAudioInput
+        label="Level-change audio"
+        audio={timerSettings.alarmCustomAudio}
+        invokeCommand={invokeCommand}
+        onImported={(audio) => audioImported("level", "alarmSound", "alarmCustomAudio", audio)}
+        onUploadingChange={(busy) => setUploading((current) => ({ ...current, level: busy }))}
+      />}
       <label className="settings-switch">
         <span>Spoken announcement</span>
         <input
@@ -212,7 +275,7 @@ export default function SettingsPanel({
         />
       </label>
       <div className="settings-test-controls">
-        <button type="button" onClick={previewLevelAlarm}>
+        <button type="button" onClick={previewLevelAlarm} disabled={pendingCustom.level || uploading.level}>
           Test alarm
           {timerSettings.spokenAnnouncementEnabled &&
             " and announcement"}{" "}
@@ -247,13 +310,9 @@ export default function SettingsPanel({
           Warning alarm
           <select
             className="settings-sound-select"
-            value={timerSettings.countdownWarningSound}
-            onChange={(event) =>
-              setTimerSettings((current) => ({
-                ...current,
-                countdownWarningSound: event.target.value,
-              }))
-            }
+            value={pendingCustom.warning ? "custom" : timerSettings.countdownWarningSound}
+            disabled={uploading.warning}
+            onChange={(event) => selectSound(event, "warning", "countdownWarningSound", "countdownWarningCustomAudio")}
           >
             <option value="single-ding">Single ding</option>
             <option value="double-ding">Ding ding</option>
@@ -262,9 +321,17 @@ export default function SettingsPanel({
             <option value="hockey-horn">Hockey goal horn</option>
             <option value="train-whistle">Train whistle</option>
             <option value="ship-horn">Ship horn</option>
+            <option value="custom">Custom audio</option>
             <option value="off">Off</option>
           </select>
         </label>
+        {(pendingCustom.warning || timerSettings.countdownWarningSound === "custom") && <CustomAudioInput
+          label="Warning audio"
+          audio={timerSettings.countdownWarningCustomAudio}
+          invokeCommand={invokeCommand}
+          onImported={(audio) => audioImported("warning", "countdownWarningSound", "countdownWarningCustomAudio", audio)}
+          onUploadingChange={(busy) => setUploading((current) => ({ ...current, warning: busy }))}
+        />}
         <label className="settings-switch">
           <span>Spoken countdown message</span>
           <input
@@ -296,7 +363,7 @@ export default function SettingsPanel({
             }
           />
         </label>
-        <button type="button" onClick={previewCountdownWarning}>
+        <button type="button" onClick={previewCountdownWarning} disabled={pendingCustom.warning || uploading.warning}>
           Test countdown warning
           {timerSettings.countdownWarningSpeechEnabled &&
             " and announcement"}{" "}

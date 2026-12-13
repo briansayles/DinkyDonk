@@ -10,11 +10,13 @@
 
 export const defaultTimerSettings = {
   alarmSound: "triple-ding",
+  alarmCustomAudio: null,
   volume: 0.5,
   spokenAnnouncementEnabled: true,
   announcementSpeed: 1,
   countdownWarningSeconds: 10,
   countdownWarningSound: "single-ding",
+  countdownWarningCustomAudio: null,
   countdownWarningSpeechEnabled: false,
   countdownWarningAnnouncement: "{seconds} seconds remaining.",
   announcement:
@@ -31,13 +33,21 @@ const alarmSoundOptions = [
   "train-whistle",
   "ship-horn",
   "off",
+  "custom",
 ];
+
+function normalizeCustomAudio(value) {
+  return value && typeof value.id === "string" && typeof value.name === "string"
+    ? { id: value.id, name: value.name }
+    : null;
+}
 
 export function normalizeTimerSettings(settings) {
   return {
     alarmSound: alarmSoundOptions.includes(settings?.alarmSound)
       ? settings.alarmSound
       : defaultTimerSettings.alarmSound,
+    alarmCustomAudio: normalizeCustomAudio(settings?.alarmCustomAudio),
     volume:
       typeof settings?.volume === "number" && Number.isFinite(settings.volume)
         ? Math.max(0, Math.min(1, settings.volume))
@@ -64,6 +74,7 @@ export function normalizeTimerSettings(settings) {
     )
       ? settings.countdownWarningSound
       : defaultTimerSettings.countdownWarningSound,
+    countdownWarningCustomAudio: normalizeCustomAudio(settings?.countdownWarningCustomAudio),
     countdownWarningSpeechEnabled:
       typeof settings?.countdownWarningSpeechEnabled === "boolean"
         ? settings.countdownWarningSpeechEnabled

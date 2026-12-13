@@ -33,6 +33,7 @@ export default function NetworkApp() {
   const invokeCommand = useCallback(async (command, args) => {
     if (command === "load_timer_settings") return networkRequest("/api/app/settings");
     if (command === "save_timer_settings") return networkRequest("/api/app/settings", args);
+    if (command === "import_custom_audio") return networkRequest("/api/app/audio", args, 30000);
     if (command === "get_database_path") return (await networkRequest("/api/app/info")).databasePath;
     if (command === "get_network_viewer_status") return (await networkRequest("/api/app/info")).connection;
     throw new Error(`Unsupported app operation: ${command}`);

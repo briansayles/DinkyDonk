@@ -15,7 +15,7 @@ use tiny_http::{Header, Method, Response, Server, StatusCode};
 
 use crate::{
     AppData, PersistenceLock, TimerSettings, Tournament, TournamentChip, TournamentData,
-    database_path, read_app_data, storage,
+    custom_audio, database_path, read_app_data, storage,
 };
 
 const PREFERRED_NETWORK_PORT: u16 = 60884;
@@ -96,11 +96,13 @@ struct ViewerTournament {
 #[serde(rename_all = "camelCase")]
 struct ViewerAudioSettings {
     alarm_sound: String,
+    alarm_custom_audio: Option<custom_audio::CustomAudio>,
     spoken_announcement_enabled: bool,
     announcement_speed: f64,
     announcement: String,
     countdown_warning_seconds: u32,
     countdown_warning_sound: String,
+    countdown_warning_custom_audio: Option<custom_audio::CustomAudio>,
     countdown_warning_speech_enabled: bool,
     countdown_warning_announcement: String,
 }
@@ -180,11 +182,13 @@ fn viewer_response(data: AppData, now: f64, tournament_id: Option<&str>) -> View
         .as_ref()
         .map(|settings| ViewerAudioSettings {
             alarm_sound: settings.alarm_sound.clone(),
+            alarm_custom_audio: settings.alarm_custom_audio.clone(),
             spoken_announcement_enabled: settings.spoken_announcement_enabled,
             announcement_speed: settings.announcement_speed,
             announcement: settings.announcement.clone(),
             countdown_warning_seconds: settings.countdown_warning_seconds,
             countdown_warning_sound: settings.countdown_warning_sound.clone(),
+            countdown_warning_custom_audio: settings.countdown_warning_custom_audio.clone(),
             countdown_warning_speech_enabled: settings.countdown_warning_speech_enabled,
             countdown_warning_announcement: settings.countdown_warning_announcement.clone(),
         });
@@ -326,6 +330,12 @@ struct AppSettingsUpdate {
     settings: TimerSettings,
 }
 
+#[derive(Deserialize)]
+struct AudioUpload {
+    name: String,
+    bytes: Vec<u8>,
+}
+
 fn execute_app_settings(
     connection: &mut rusqlite::Connection,
     method: &Method,
@@ -341,9 +351,11 @@ fn execute_app_settings(
                 .map_err(|e| (400, format!("Invalid request: {e}")))?;
             let settings = &update.settings;
             let sounds = ["single-ding", "double-ding", "triple-ding", "alarm-clock",
-                "hockey-horn", "train-whistle", "ship-horn", "off"];
+                "hockey-horn", "train-whistle", "ship-horn", "off", "custom"];
             if !sounds.contains(&settings.alarm_sound.as_str())
                 || !sounds.contains(&settings.countdown_warning_sound.as_str())
+                || settings.alarm_custom_audio.as_ref().is_some_and(|audio| !custom_audio::valid_id(&audio.id))
+                || settings.countdown_warning_custom_audio.as_ref().is_some_and(|audio| !custom_audio::valid_id(&audio.id))
                 || !settings.volume.is_finite() || !(0.0..=1.0).contains(&settings.volume)
                 || !settings.announcement_speed.is_finite()
                 || !(0.5..=2.0).contains(&settings.announcement_speed)
@@ -803,6 +815,25 @@ fn handle_request(
     }
 }
 
+fn handle_audio_request(request: tiny_http::Request, app: &tauri::AppHandle, id: &str) {
+    let result = if request.method() != &Method::Get {
+        response(405, "text/plain; charset=utf-8", b"Method not allowed".to_vec())
+    } else if !custom_audio::valid_id(id) {
+        response(404, "text/plain; charset=utf-8", b"Not found".to_vec())
+    } else {
+        match custom_audio::read_for_app(app, id) {
+            Ok(bytes) => response(200, if id.ends_with(".wav") { "audio/wav" } else { "audio/mpeg" }, bytes),
+            Err(error) => {
+                eprintln!("Could not load custom audio: {error}");
+                response(404, "text/plain; charset=utf-8", b"Audio file not found".to_vec())
+            }
+        }
+    };
+    if let Err(error) = request.respond(result) {
+        eprintln!("Could not send custom audio: {error}");
+    }
+}
+
 fn viewer_asset(path: &str) -> Option<(&str, &'static str)> {
     match path {
         "/app" | "/app/" => Some(("app.html", "text/html; charset=utf-8")),
@@ -888,6 +919,23 @@ pub fn start(app: tauri::AppHandle) -> ViewerStatus {
         .spawn(move || {
             for request in server.incoming_requests() {
                 let path = request.url().split('?').next().unwrap_or("").to_string();
+                if let Some(id) = path.strip_prefix("/api/audio/") {
+                    handle_audio_request(request, &app, id);
+                    continue;
+                }
+                if path == "/api/app/audio" {
+                    handle_director_request(request, port, |method, body| {
+                        if method != &Method::Post {
+                            return Err((405, "Method not allowed.".into()));
+                        }
+                        let upload: AudioUpload = serde_json::from_slice(body)
+                            .map_err(|error| (400, format!("Invalid audio upload: {error}")))?;
+                        let audio = custom_audio::import_for_app(&app, upload.name, &upload.bytes)
+                            .map_err(|error| (400, error))?;
+                        serde_json::to_vec(&audio).map_err(|error| (500, error.to_string()))
+                    });
+                    continue;
+                }
                 if path == "/api/app/settings" || path == "/api/app/info" {
                     handle_director_request(request, port, |method, body| {
                         if path == "/api/app/settings" {
@@ -987,11 +1035,13 @@ mod tests {
         assert_eq!(original, b"null");
         let mut settings = serde_json::json!({
             "alarmSound": "triple-ding",
+            "alarmCustomAudio": null,
             "volume": 0.5,
             "spokenAnnouncementEnabled": true,
             "announcementSpeed": 1.0,
             "countdownWarningSeconds": 10,
             "countdownWarningSound": "single-ding",
+            "countdownWarningCustomAudio": null,
             "countdownWarningSpeechEnabled": false,
             "countdownWarningAnnouncement": "{seconds} seconds remaining.",
             "announcement": "The blinds are now {smallBlind} and {bigBlind}.",
@@ -1013,9 +1063,21 @@ mod tests {
         let invalid = serde_json::to_vec(&serde_json::json!({ "expected": loaded, "settings": settings })).unwrap();
         assert_eq!(execute_app_settings(&mut connection, &Method::Post, &invalid).unwrap_err().0, 400);
         settings["countdownWarningSound"] = "single-ding".into();
+        settings["alarmSound"] = "custom".into();
+        settings["alarmCustomAudio"] = serde_json::json!({
+            "id": "0123456789abcdef0123456789abcdef.wav", "name": "bell.wav"
+        });
         let valid = serde_json::to_vec(&serde_json::json!({ "expected": loaded, "settings": settings })).unwrap();
         execute_app_settings(&mut connection, &Method::Post, &valid).unwrap();
         assert_eq!(storage::load(&mut connection).unwrap().timer_settings.unwrap().volume, 0.4);
+        let saved: serde_json::Value = serde_json::from_slice(
+            &execute_app_settings(&mut connection, &Method::Get, &[]).unwrap()
+        ).unwrap();
+        assert_eq!(saved["alarmCustomAudio"]["name"], "bell.wav");
+        let mut invalid_settings = saved.clone();
+        invalid_settings["alarmCustomAudio"]["id"] = "../secret.wav".into();
+        let invalid = serde_json::to_vec(&serde_json::json!({ "expected": saved, "settings": invalid_settings })).unwrap();
+        assert_eq!(execute_app_settings(&mut connection, &Method::Post, &invalid).unwrap_err().0, 400);
     }
 
     #[test]
@@ -1656,20 +1718,30 @@ mod tests {
         let mut data = fixture_data();
         data.timer_settings = Some(
             serde_json::from_value(serde_json::json!({
-                "alarmSound": "ship-horn",
+                "alarmSound": "custom",
+                "alarmCustomAudio": {
+                    "id": "0123456789abcdef0123456789abcdef.wav",
+                    "name": "bell.wav"
+                },
                 "volume": 0.1,
                 "spokenAnnouncementEnabled": false,
                 "countdownWarningSeconds": 30,
-                "countdownWarningSound": "double-ding"
+                "countdownWarningSound": "custom",
+                "countdownWarningCustomAudio": {
+                    "id": "0123456789abcdef0123456789abcdef.mp3",
+                    "name": "warning.mp3"
+                }
             }))
             .unwrap(),
         );
         let snapshot = serde_json::to_value(viewer_response(data, 13_000.0, None)).unwrap();
         let audio = &snapshot["audioSettings"];
-        assert_eq!(audio["alarmSound"], "ship-horn");
+        assert_eq!(audio["alarmSound"], "custom");
+        assert_eq!(audio["alarmCustomAudio"]["name"], "bell.wav");
         assert_eq!(audio["spokenAnnouncementEnabled"], false);
         assert_eq!(audio["countdownWarningSeconds"], 30);
-        assert_eq!(audio["countdownWarningSound"], "double-ding");
+        assert_eq!(audio["countdownWarningSound"], "custom");
+        assert_eq!(audio["countdownWarningCustomAudio"]["name"], "warning.mp3");
         assert!(audio.get("volume").is_none());
     }
 

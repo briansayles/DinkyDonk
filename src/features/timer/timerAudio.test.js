@@ -98,3 +98,56 @@ test("a failed resume reports the error and completes the alarm", async () => {
   assert.equal(failed, 1);
   assert.equal(completed, 1);
 });
+
+test("custom audio plays at the configured volume and completes after playback", async () => {
+  const originalFetch = globalThis.fetch;
+  let fetches = 0;
+  globalThis.fetch = async (url) => {
+    fetches += 1;
+    assert.equal(url, "/api/audio/example.wav");
+    return { ok: true, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer };
+  };
+  let ended;
+  let starts = 0;
+  let gainValue;
+  const context = {
+    state: "running", currentTime: 7, destination: {},
+    async decodeAudioData(bytes) {
+      assert.deepEqual([...new Uint8Array(bytes)], [1, 2, 3]);
+      return "decoded";
+    },
+    createGain() {
+      return { gain: { setValueAtTime(value, time) { gainValue = [value, time]; } }, connect() {} };
+    },
+    createBufferSource() {
+      return {
+        connect() {},
+        addEventListener(event, callback) { assert.equal(event, "ended"); ended = callback; },
+        start() { assert.equal(this.buffer, "decoded"); starts += 1; },
+      };
+    },
+  };
+  try {
+    let completed = 0;
+    for (let i = 0; i < 2; i += 1) {
+      await playTimerAlarm(context, 0.3, "custom", () => { completed += 1; }, assert.fail, { id: "example.wav" });
+      assert.equal(completed, i);
+      ended();
+    }
+    assert.equal(completed, 2);
+    assert.equal(starts, 2);
+    assert.equal(fetches, 1);
+    assert.deepEqual(gainValue, [0.3, 7]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("missing custom audio reports a failure and still completes", async () => {
+  let failure;
+  let completed = 0;
+  await playTimerAlarm({ state: "running" }, 0.5, "custom",
+    () => { completed += 1; }, (error) => { failure = error; }, null);
+  assert.match(failure.message, /Choose a custom audio file/);
+  assert.equal(completed, 1);
+});

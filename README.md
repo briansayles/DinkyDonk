@@ -42,7 +42,7 @@
 
 - **Network app:** The desktop app stays on its startup splash and shows links and QR codes for opening `/app` in a browser on the local network. Opening the server address without a path redirects to `/app`. The browser app provides the Tournaments, Settings, and About tabs. Settings changes affect the desktop and all viewers; alarm tests play on the browser device. **Anyone who can reach the port can view and change global settings, see the host database path, and view, change, or delete tournaments and participant records. There is no password or encryption.** Use only on a trusted network and restrict access with firewall rules.
 
-- **Alarms and announcements:** Configure level-change and countdown-warning sounds, spoken announcements, volume, and speech speed
+- **Alarms and announcements:** Configure level-change and countdown-warning sounds, spoken announcements, volume, and speech speed. Either alarm can use an imported WAV or MP3 file (up to 5 MB); use the test buttons to check playback. The app copies imported files into the `audio` folder alongside its database, so back up that folder as well as the database. Network viewers can download selected audio and must enable sound individually; format support varies by browser. Imported files are accessible to network users on the trusted network.
 
 - **Your Data is Private:** All settings and tournament data are stored in a SQLite database on your local machine, meaning:
   1. The program does not need an internet connection to run,

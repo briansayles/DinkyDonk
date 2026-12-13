@@ -241,6 +241,7 @@ export function useTimer({
           currentLevel.level,
           timerSettings.countdownWarningSound,
           speakCountdownWarningAfterAlarm,
+          timerSettings.countdownWarningCustomAudio,
         );
         armed = false;
       }
@@ -493,20 +494,28 @@ export function useTimer({
     sound = timerSettings.alarmSound,
     onComplete = () =>
       window.setTimeout(() => speakLevelAnnouncement(level), 1_000),
+    customAudio = timerSettings.alarmCustomAudio,
   ) {
     playTimerAlarm(
       audioContextRef.current,
       timerSettings.volume,
       sound,
       onComplete,
-      readOnly ? () => {
-        setViewerAudioEnabled(false);
-        setViewerAudioError("Sound was interrupted. Tap Enable sound to try again.");
+      sound === "custom" || readOnly ? (error) => {
+        if (sound === "custom") {
+          const message = `Custom alarm could not be played${error?.message ? `: ${error.message}` : "."}`;
+          if (readOnly) setViewerAudioError(message);
+          else setTimerSettingsError(message);
+        } else if (readOnly) {
+          setViewerAudioEnabled(false);
+          setViewerAudioError("Sound was interrupted. Tap Enable sound to try again.");
+        }
       } : undefined,
+      customAudio,
     );
   }
 
-  async function previewAlarm(sound, onComplete, errorMessage) {
+  async function previewAlarm(sound, customAudio, onComplete, errorMessage) {
     if (sound !== "off") {
       prepareTimerAudio();
       const audioContext = audioContextRef.current;
@@ -525,12 +534,14 @@ export function useTimer({
       { smallBlind: 100, bigBlind: 200, ante: 25 },
       sound,
       onComplete,
+      customAudio,
     );
   }
 
   function previewLevelAlarm() {
     return previewAlarm(
       timerSettings.alarmSound,
+      timerSettings.alarmCustomAudio,
       undefined,
       {
         log: "Could not start timer alarm preview.",
@@ -542,6 +553,7 @@ export function useTimer({
   function previewCountdownWarning() {
     return previewAlarm(
       timerSettings.countdownWarningSound,
+      timerSettings.countdownWarningCustomAudio,
       speakCountdownWarningAfterAlarm,
       {
         log: "Could not start countdown warning preview.",

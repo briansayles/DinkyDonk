@@ -17,6 +17,7 @@ use tauri::{Manager, State};
 use tauri_plugin_deep_link::DeepLinkExt;
 
 mod network_viewer;
+mod custom_audio;
 mod storage;
 
 const DEFAULT_TOURNAMENT_ID: &str = "3bd8977a-a9fb-4b68-a2fb-f4cc8cb199d2";
@@ -433,6 +434,8 @@ struct TimerSettings {
     
     #[serde(default = "default_alarm_sound")]
     alarm_sound: String,
+    #[serde(default)]
+    alarm_custom_audio: Option<custom_audio::CustomAudio>,
     #[serde(default = "default_volume")]
     volume: f64,
     #[serde(default = "default_spoken_announcement_enabled")]
@@ -445,6 +448,8 @@ struct TimerSettings {
     countdown_warning_seconds: u32,
     #[serde(default = "default_countdown_warning_sound")]
     countdown_warning_sound: String,
+    #[serde(default)]
+    countdown_warning_custom_audio: Option<custom_audio::CustomAudio>,
     #[serde(default = "default_countdown_warning_speech_enabled")]
     countdown_warning_speech_enabled: bool,
     #[serde(default = "default_countdown_warning_announcement")]
@@ -643,6 +648,8 @@ pub fn run() {
             reconcile_bustout_payouts,
             load_timer_settings,
             save_timer_settings,
+            custom_audio::import_custom_audio,
+            custom_audio::read_custom_audio,
             network_viewer::get_network_viewer_status,
             network_viewer::get_network_app_url
         ])
@@ -747,12 +754,14 @@ mod tests {
             active_tournament_id: tournament_data.active_tournament_id,
             timer_settings: Some(TimerSettings {
                 alarm_sound: "triple-ding".to_string(),
+                alarm_custom_audio: None,
                 volume: 0.5,
                 spoken_announcement_enabled: true,
                 announcement_speed: 1.0,
                 announcement: "Level changed.".to_string(),
                 countdown_warning_seconds: 10,
                 countdown_warning_sound: "single-ding".to_string(),
+                countdown_warning_custom_audio: None,
                 countdown_warning_speech_enabled: false,
                 countdown_warning_announcement: "{seconds} seconds remaining.".to_string(),
                 show_network_viewer_qr: false,
