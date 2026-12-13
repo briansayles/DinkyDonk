@@ -19,6 +19,7 @@ import { defaultTimerSettings } from "../settings/timerSettings";
 import TimerIcon from "../timer/TimerIcon";
 import { useTimer } from "../timer/useTimer";
 import { useTournaments } from "../tournaments/useTournaments";
+import MysteryBountyDialog from "../tournaments/MysteryBountyDialog";
 import { getViewerSummary } from "../network-viewer/viewerSummary";
 import { getDirectorShareUrl, getRequestedTournamentId, getTimerWindowName, getTournamentPageUrl, getTournamentUrl } from "../network-viewer/viewerShare";
 import { getHostClockOffset } from "./directorClock";
@@ -142,7 +143,8 @@ export default function TournamentDirector() {
           throw new Error("Only the active tournament can be controlled.");
         }
         const mutableFields = [
-          "buyins", "rebuys", "addons", "otherPrizePool", "otherChipstack", "bustouts",
+          "buyins", "rebuys", "addons", "bounties", "otherPrizePool", "otherChipstack", "bustouts",
+          "mysteryBountyPayouts",
           "payoutPlaces", "payouts", "maxPlayersPerTable", "timerIsRunning",
           "timerStartedAt", "timerElapsedMs",
         ];
@@ -159,7 +161,7 @@ export default function TournamentDirector() {
     return result.data;
   }, [directorApi]);
   const hostNow = useCallback(() => Date.now() + offset.current, []);
-  const controls = useTournaments({ invokeCommand, now: hostNow, reconcilePayouts: false });
+  const controls = useTournaments({ invokeCommand, now: hostNow, reconcilePayouts: false, generateMysteryBounties: true });
   const tournament = controls.activeTournament;
   const directorUrl = getDirectorShareUrl(window.location, tournamentId ?? tournament?.id);
   const timer = useTimer({
@@ -194,6 +196,7 @@ export default function TournamentDirector() {
     buyinCount: tournament.buyins.length,
     rebuyCount: tournament.rebuys.length,
     addonCount: tournament.addons.length,
+    bountyCount: tournament.bounties?.length ?? 0,
     bustoutCount: tournament.bustouts.length,
   };
   const summary = snapshot && getViewerSummary(snapshot);
@@ -218,6 +221,8 @@ export default function TournamentDirector() {
   }
 
   return <main className="td-page">
+    <MysteryBountyDialog notifications={controls.mysteryBountyNotifications}
+      onDismiss={controls.dismissMysteryBountyNotification} />
     <header>
       <div className="td-brand">
         <img
@@ -239,6 +244,7 @@ export default function TournamentDirector() {
         )}
       </div>
     </header>
+    {controls.mysteryBountyError && <p className="td-error" role="alert">{controls.mysteryBountyError}</p>}
     {controls.storageError && <div>
       <p className="td-error" role="alert">{controls.storageError}</p>
       <button type="button" disabled={controls.saving} onClick={async () => {
@@ -301,7 +307,15 @@ export default function TournamentDirector() {
             })}
             <tr><th>Other</th><td>—</td><td className="td-number" data-label="Chips">{field("otherChipstack", tournament.otherChipstack, { label: "Other chips", step: "any" })}</td>
               <td className="td-number" data-label="Prize pool">{field("otherPrizePool", tournament.otherPrizePool, { label: "Other prize pool", step: "any" })}</td></tr></tbody>}
-            <tfoot><tr><th colSpan="2">Total</th><td className="td-number" data-label="Chips">{summary.totalChipsInPlay.toLocaleString()}</td><td className="td-number" data-label="Prize pool">{formatCurrency(summary.totalPrizePool)}</td></tr></tfoot>
+            <tfoot><tr><th colSpan="2">Main prize pool</th><td className="td-number" data-label="Chips">{summary.totalChipsInPlay.toLocaleString()}</td><td className="td-number" data-label="Prize pool">{formatCurrency(summary.totalPrizePool)}</td></tr>
+              {!collapsed.entries && tournament.bountiesEnabled && <tr className="td-bounty-spacer" aria-hidden="true"><td colSpan="4" /></tr>}
+              {!collapsed.entries && tournament.bountiesEnabled && <tr className="td-bounty-row"><th>Bounties</th><td>
+                {tournament.bountyMandatory ? snapshot.buyinCount : field("bountyCount", snapshot.bountyCount, {
+                  label: "Bounties count", max: MAX_PARTICIPANT_COUNT, spinner: true,
+                })}
+              </td><td className="td-number" data-label="Chips">—</td><td className="td-number" data-label="Bounty prize pool">{formatCurrency(summary.bountyPrizePool)}</td></tr>}
+              {tournament.bountiesEnabled && <tr><th colSpan="3">Bounty prize pool</th><td className="td-number">{formatCurrency(summary.bountyPrizePool)}</td></tr>}
+            </tfoot>
           </table></div>
         </section>
         <section className="td-card">

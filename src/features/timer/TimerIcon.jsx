@@ -92,6 +92,18 @@ export default function TimerIcon({ name }) {
           strokeLinejoin="round"
         />
       )}
+      {name === "muted" && (
+        <>
+          <path d="M4 9h4l5-4v14l-5-4H4z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+          <path d="m17 9 4 6m0-6-4 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+        </>
+      )}
+      {name === "volume" && (
+        <>
+          <path d="M4 9h4l5-4v14l-5-4H4z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+          <path d="M16 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+        </>
+      )}
       {name === "exit-timer" && (
         <path
           d="M13 4H5v16h8M10 12h10m-4-4 4 4-4 4"

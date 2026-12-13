@@ -61,7 +61,7 @@ export default function TournamentEditor({
     const invalid = value != null && value !== "" &&
       (!Number.isFinite(number) || !Number.isInteger(number) || number < 0);
     startingChipstackRef.current?.setCustomValidity(
-      invalid ? "Starting chipstack must be a non-negative whole number." : "",
+      invalid ? "Buyin chipstack must be a non-negative whole number." : "",
     );
   }, [draft?.startingChipstack, startingChipstackFocused]);
 
@@ -132,13 +132,26 @@ export default function TournamentEditor({
                   />
                 </label>
                 <div className="tournament-details-fields">
-                  <div className="tournament-cost-field">
+                  <div className="tournament-cost-field" id="edit-entry-buyin">
                     <span
                       className="tournament-flag-spacer"
                       aria-hidden="true"
                     />
                     <label className="form-field">
-                      Starting Chipstack
+                      Buyin Cost
+                      <CurrencyInput
+                        value={draft.buyinCost}
+                        disabled={saving}
+                        onChange={(value) =>
+                          setDraft((current) => ({
+                            ...current,
+                            buyinCost: value,
+                          }))
+                        }
+                      />
+                    </label>
+                    <label className="form-field">
+                      Buyin Chipstack
                       <input
                         ref={startingChipstackRef}
                         type={startingChipstackFocused ? "number" : "text"}
@@ -163,25 +176,6 @@ export default function TournamentEditor({
                         }
                       />
                     </label>
-                  </div>
-                  <div className="tournament-cost-field" id="edit-entry-buyin">
-                    <span
-                      className="tournament-flag-spacer"
-                      aria-hidden="true"
-                    />
-                    <label className="form-field">
-                      Buyin Cost
-                      <CurrencyInput
-                        value={draft.buyinCost}
-                        disabled={saving}
-                        onChange={(value) =>
-                          setDraft((current) => ({
-                            ...current,
-                            buyinCost: value,
-                          }))
-                        }
-                      />
-                    </label>
                     <label className="form-field">
                       Buyin description (optional)
                       <textarea
@@ -196,6 +190,135 @@ export default function TournamentEditor({
                         }
                       />
                     </label>
+                  </div>
+                  <div className="tournament-cost-field" id="edit-entry-bounty">
+                    <label className="tournament-flag form-field">
+                      <span>Bounties Enabled?</span>
+                      <input
+                        type="checkbox"
+                        checked={draft.bountiesEnabled}
+                        disabled={saving}
+                        onChange={(event) => setDraft((current) => ({
+                          ...current, bountiesEnabled: event.target.checked,
+                        }))}
+                      />
+                    </label>
+                    <label className="form-field">
+                      Bounty Cost
+                      <CurrencyInput
+                        value={draft.bountyCost}
+                        min="0"
+                        disabled={saving || !draft.bountiesEnabled}
+                        onChange={(value) => setDraft((current) => ({
+                          ...current, bountyCost: value,
+                        }))}
+                      />
+                    </label>
+                    <label className="tournament-flag form-field">
+                      <span>Mandatory for each buy-in?</span>
+                      <input
+                        type="checkbox"
+                        checked={draft.bountyMandatory}
+                        disabled={saving || !draft.bountiesEnabled}
+                        onChange={(event) => setDraft((current) => ({
+                          ...current, bountyMandatory: event.target.checked,
+                        }))}
+                      />
+                    </label>
+                    <label className="tournament-flag form-field">
+                      <span>Mystery Bounty</span>
+                      <input
+                        type="checkbox"
+                        checked={draft.mysteryBountyEnabled}
+                        disabled={saving || !draft.bountiesEnabled}
+                        onChange={(event) => setDraft((current) => ({
+                          ...current, mysteryBountyEnabled: event.target.checked,
+                        }))}
+                      />
+                    </label>
+                    {draft.mysteryBountyEnabled && (
+                      <>
+                        <label className="form-field">
+                          Trigger
+                          <select
+                            value={draft.mysteryBountyTrigger}
+                            disabled={saving || !draft.bountiesEnabled}
+                            onChange={(event) => setDraft((current) => ({
+                              ...current, mysteryBountyTrigger: event.target.value,
+                            }))}
+                          >
+                            <option value="level">At the end of a specific level</option>
+                            <option value="players">When down to a specific number of players</option>
+                            <option value="inMoney">When in the money</option>
+                          </select>
+                        </label>
+                        {draft.mysteryBountyTrigger === "players" ? (
+                          <label className="form-field">
+                            Number of players
+                            <input
+                              type="number" min="1" max="4294967295" step="1"
+                              value={draft.mysteryBountyPlayers}
+                              disabled={saving || !draft.bountiesEnabled}
+                              onChange={(event) => setDraft((current) => ({
+                                ...current, mysteryBountyPlayers: event.target.value,
+                              }))}
+                            />
+                          </label>
+                        ) : draft.mysteryBountyTrigger === "level" && (
+                          <label className="form-field">
+                            Level number
+                            <input
+                              type="number" min="1" max={draft.levels.filter((level) => !level.isBreak).length} step="1"
+                              value={draft.mysteryBountyLevel}
+                              disabled={saving || !draft.bountiesEnabled}
+                              required
+                              onChange={(event) => setDraft((current) => ({
+                                ...current, mysteryBountyLevel: event.target.value,
+                              }))}
+                            />
+                          </label>
+                        )}
+                        <label className="form-field">
+                          Minimum bounty
+                          <input
+                            type="number" min="0" max={Number.MAX_SAFE_INTEGER} step="1" required
+                            value={draft.mysteryBountyMin}
+                            disabled={saving || !draft.bountiesEnabled}
+                            onChange={(event) => setDraft((current) => ({
+                              ...current, mysteryBountyMin: event.target.value,
+                            }))}
+                          />
+                        </label>
+                        <label className="form-field">
+                          Maximum bounty
+                          <input
+                            type="number" min="0" max={Number.MAX_SAFE_INTEGER} step="1" required
+                            value={draft.mysteryBountyMax}
+                            disabled={saving || !draft.bountiesEnabled}
+                            onChange={(event) => setDraft((current) => ({
+                              ...current, mysteryBountyMax: event.target.value,
+                            }))}
+                          />
+                        </label>
+                        <label className="form-field">
+                          Skew
+                          <input
+                            type="number" min="0" max="4" step="0.1" required
+                            value={draft.mysteryBountySkew}
+                            disabled={saving || !draft.bountiesEnabled}
+                            onChange={(event) => setDraft((current) => ({
+                              ...current, mysteryBountySkew: event.target.value,
+                            }))}
+                            onBlur={(event) => {
+                              if (event.target.value !== "" && event.target.validity.valid) {
+                                const value = Number(event.target.value).toFixed(1);
+                                setDraft((current) => ({ ...current, mysteryBountySkew: value }));
+                              }
+                            }}
+                          />
+                        </label>
+                      </>
+                    )}
                   </div>
                   <div className="tournament-cost-field" id="edit-entry-addon">
                     <label className="tournament-flag form-field">

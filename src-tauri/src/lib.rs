@@ -157,6 +157,28 @@ struct Tournament {
     #[serde(default)]
     addons_allowed: bool,
     #[serde(default)]
+    bounties_enabled: bool,
+    #[serde(default)]
+    bounty_mandatory: bool,
+    #[serde(default)]
+    bounty_cost: Option<f64>,
+    #[serde(default)]
+    mystery_bounty_enabled: bool,
+    #[serde(default)]
+    mystery_bounty_trigger: Option<String>,
+    #[serde(default)]
+    mystery_bounty_level: Option<u32>,
+    #[serde(default)]
+    mystery_bounty_players: Option<u32>,
+    #[serde(default)]
+    mystery_bounty_min: f64,
+    #[serde(default)]
+    mystery_bounty_max: f64,
+    #[serde(default)]
+    mystery_bounty_skew: f64,
+    #[serde(default)]
+    mystery_bounty_payouts: Option<Vec<f64>>,
+    #[serde(default)]
     buyin_cost: Option<f64>,
     #[serde(default)]
     buyin_description: Option<String>,
@@ -178,6 +200,8 @@ struct Tournament {
     rebuys: Vec<TournamentParticipant>,
     #[serde(default)]
     addons: Vec<TournamentParticipant>,
+    #[serde(default)]
+    bounties: Vec<TournamentParticipant>,
     #[serde(default)]
     other_prize_pool: f64,
     #[serde(default)]
@@ -348,6 +372,17 @@ fn default_tournament_structure() -> Tournament {
         starting_chipstack: Some(500.0),
         rebuys_allowed: false,
         addons_allowed: false,
+        bounties_enabled: false,
+        bounty_mandatory: false,
+        bounty_cost: None,
+        mystery_bounty_enabled: false,
+        mystery_bounty_trigger: None,
+        mystery_bounty_level: None,
+        mystery_bounty_players: None,
+        mystery_bounty_min: 0.0,
+        mystery_bounty_max: 0.0,
+        mystery_bounty_skew: 0.0,
+        mystery_bounty_payouts: None,
         buyin_cost: Some(20.0),
         buyin_description: None,
         rebuy_cost: None,
@@ -359,6 +394,7 @@ fn default_tournament_structure() -> Tournament {
         buyins: Vec::new(),
         rebuys: Vec::new(),
         addons: Vec::new(),
+        bounties: Vec::new(),
         other_prize_pool: 0.0,
         other_chipstack: 0.0,
         bustouts: Vec::new(),

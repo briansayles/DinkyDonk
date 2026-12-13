@@ -20,6 +20,8 @@ export default function TimerManagementControls({ management }) {
     activeEntryCountDrafts,
     allowPayoutOverride,
     averageChipstack,
+    bounty,
+    bountyTriggered,
     bustoutCount,
     bustoutsCollapsed,
     defaultPayoutPlaces,
@@ -33,7 +35,6 @@ export default function TimerManagementControls({ management }) {
     payoutTotal,
     payouts,
     payoutsCollapsed,
-    payoutsMatchPrizePool,
     remainingPlayers,
     setBustoutsCollapsed,
     setEntriesCollapsed,
@@ -194,6 +195,42 @@ export default function TimerManagementControls({ management }) {
                 <td>{formatCurrency(entry.contribution)}</td>
               </tr>
             ))}
+            {activeTournament.bountiesEnabled && (
+              <tr>
+                <th scope="row" onDoubleClick={() => editTournamentSection(activeTournament.id, "edit-entry-bounty")}
+                  title="Double-click to edit bounty settings">Bounties</th>
+                <td>
+                  {activeTournament.bountyMandatory ? bounty.count : (
+                    <input type="number" min="0" max={MAX_PARTICIPANT_COUNT} step="1"
+                      aria-label="Bounties count"
+                      value={activeEntryCountDrafts.bountyCount ?? bounty.count}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        beginTournamentFieldEdit(activeTournament, "bountyCount");
+                        setEntryCountDrafts((drafts) => ({
+                          ...drafts,
+                          [activeTournament.id]: { ...drafts[activeTournament.id], bountyCount: value },
+                        }));
+                      }}
+                      onBlur={(event) => {
+                        const expected = endTournamentFieldEdit(activeTournament.id, "bountyCount");
+                        if (expected) {
+                          updateTournamentField(activeTournament.id, "bountyCount", event.target.value, undefined, undefined, undefined, expected);
+                          flushTournamentFieldUpdates();
+                        }
+                        setEntryCountDrafts((drafts) => {
+                          const nextDrafts = { ...drafts[activeTournament.id] };
+                          delete nextDrafts.bountyCount;
+                          return { ...drafts, [activeTournament.id]: nextDrafts };
+                        });
+                      }}
+                    />
+                  )}
+                </td>
+                <td>—</td>
+                <td>{formatCurrency(bounty.prizePool)} (separate)</td>
+              </tr>
+            )}
             <tr>
               <th scope="row">Other</th>
               <td aria-label="Other entry count" />
@@ -297,6 +334,10 @@ export default function TimerManagementControls({ management }) {
               <td>{totalChipsInPlay.toLocaleString()}</td>
               <td>{formatCurrency(totalPrizePool)}</td>
             </tr>
+            {activeTournament.bountiesEnabled && <tr>
+              <th colSpan="3" scope="row" className={bountyTriggered ? "timer-bounty-pulse" : undefined}>Bounty prize pool</th>
+              <td className={bountyTriggered ? "timer-bounty-pulse" : undefined}>{formatCurrency(bounty.prizePool)}</td>
+            </tr>}
           </tfoot>
         </table>
       </div>
@@ -670,16 +711,6 @@ export default function TimerManagementControls({ management }) {
             <tr>
               <th scope="row">Total</th>
               <td className="timer-payout-total">
-                {payoutsMatchPrizePool && (
-                  <span
-                    className="timer-payout-match"
-                    role="img"
-                    aria-label="Payouts match the prize pool"
-                    title="Payouts match the prize pool"
-                  >
-                    ✓
-                  </span>
-                )}
                 {formatCurrency(payoutTotal)}
               </td>
             </tr>

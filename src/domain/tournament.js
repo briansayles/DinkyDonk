@@ -9,7 +9,7 @@
  */
 
 import { getCurrency } from "locale-currency";
-import { formatChipNumber } from "./timerDisplay.js";
+import { formatChipNumber, getLevelDurationMs } from "./timerDisplay.js";
 
 export {
   formatAmount, formatBlinds, formatChipDenomination, formatChipNumber,
@@ -434,6 +434,37 @@ export function getEntryContributions(count, cost, chipstack) {
   };
 }
 
+export function getBountySummary({ bountiesEnabled, bountyMandatory, bountyCost, bountyCount = 0, buyinCount = 0 }) {
+  const count = bountiesEnabled ? (bountyMandatory ? buyinCount : bountyCount) : 0;
+  return { count, prizePool: getEntryContributions(count, bountyCost, 0).contribution };
+}
+
+export function isMysteryBountyTriggered({ tournament, elapsedMs, startingPlayers, remainingPlayers, effectivePayoutPlaces }) {
+  if (!tournament?.bountiesEnabled || !tournament.mysteryBountyEnabled) return false;
+  if (tournament.mysteryBountyTrigger === "level") {
+    const target = Number(tournament.mysteryBountyLevel);
+    if (!Number.isInteger(target) || target < 1 || !Number.isFinite(elapsedMs)) return false;
+    let blindLevel = 0;
+    let endMs = 0;
+    for (const level of tournament.levels) {
+      const duration = getLevelDurationMs(level);
+      endMs += duration;
+      if (!level.isBreak && ++blindLevel === target) {
+        return duration > 0 && elapsedMs >= endMs;
+      }
+    }
+    return false;
+  }
+  if (!Number.isInteger(startingPlayers) || startingPlayers <= 0 ||
+      !Number.isInteger(remainingPlayers) || remainingPlayers < 0) return false;
+  const threshold = tournament.mysteryBountyTrigger === "players"
+    ? Number(tournament.mysteryBountyPlayers)
+    : tournament.mysteryBountyTrigger === "inMoney"
+      ? effectivePayoutPlaces
+      : 0;
+  return Number.isInteger(threshold) && threshold > 0 && remainingPlayers <= threshold;
+}
+
 export function normalizeMaxPlayersPerTable(value) {
   const parsedValue = Number(value);
   const count = Number.isFinite(parsedValue)
@@ -689,7 +720,7 @@ export function getAggressivenessEvaluation(aggressiveness) {
   return aggressiveness < 0.04 ? "Balanced" : "Fast";
 }
 
-export function formatCurrency(value) {
+export function formatCurrency(value, fractionDigits) {
   const locale = Intl.NumberFormat().resolvedOptions().locale;
   const region = new Intl.Locale(locale).maximize().region;
   const currency = getCurrency(locale) ?? getCurrency(region) ?? "USD";
@@ -697,7 +728,9 @@ export function formatCurrency(value) {
   return new Intl.NumberFormat(locale, {
     style: "currency",
     currency,
-    minimumFractionDigits: 0,
+    ...(fractionDigits === undefined
+      ? { minimumFractionDigits: 0 }
+      : { minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits }),
   }).format(Number(value));
 }
 
@@ -862,4 +895,180 @@ export function hasSmallLevelChange(levels, index) {
 
 export function hasLargeLevelChange(levels, index) {
   return hasLevelChange(levels, index, true);
+}
+
+export function generateMysteryBounties(
+    totalPool,
+    numPlayers,
+    minBounty,
+    maxBounty,
+    skew = 1
+) {
+    const totalPoolCents = Math.round(totalPool * 100);
+    const minCents = Math.round(minBounty * 100);
+    const maxCents = Math.round(maxBounty * 100);
+
+    if (![totalPoolCents, minCents, maxCents].every(Number.isSafeInteger) ||
+        totalPoolCents < 0 || minCents < 0 || maxCents < minCents ||
+        !Number.isSafeInteger(numPlayers) || numPlayers < 1 ||
+        !Number.isFinite(skew)) {
+        throw new Error("Invalid mystery bounty pool, limits, player count, or skew.");
+    }
+
+    if (totalPoolCents < numPlayers * minCents) {
+        throw new Error("Pool too small.");
+    }
+
+    if (totalPoolCents > numPlayers * maxCents) {
+        throw new Error("Pool too large.");
+    }
+
+    if (skew < 0) {
+        throw new Error("skew must be non-negative");
+    }
+
+    // ----------------------------------------
+    // Generate Dirichlet-style weights
+    // ----------------------------------------
+
+    const weights = Array.from(
+        { length: numPlayers },
+        () => Math.pow(-Math.log(Math.max(Number.MIN_VALUE, Math.random())), skew)
+    );
+
+    const weightSum =
+        weights.reduce((a, b) => a + b, 0);
+
+    const availablePool =
+        totalPoolCents -
+        numPlayers * minCents;
+
+    const ideal = weights.map(
+        w =>
+            minCents +
+            availablePool *
+                (weightSum > 0 ? w / weightSum : 1 / numPlayers)
+    );
+
+    // ----------------------------------------
+    // Project onto bounded simplex
+    // ----------------------------------------
+
+    const projected =
+        projectBoundedSimplex(
+            ideal,
+            totalPoolCents,
+            minCents,
+            maxCents
+        );
+
+    return projected.map(
+        cents => cents / 100
+    );
+}
+
+function projectBoundedSimplex(
+    values,
+    target,
+    lower,
+    upper
+) {
+    const n = values.length;
+
+    const x = [...values];
+
+    while (true) {
+        let fixedSum = 0;
+        let freeCount = 0;
+
+        const free = [];
+
+        for (let i = 0; i < n; i++) {
+            if (x[i] <= lower) {
+                x[i] = lower;
+                fixedSum += lower;
+            } else if (x[i] >= upper) {
+                x[i] = upper;
+                fixedSum += upper;
+            } else {
+                free.push(i);
+                freeCount++;
+            }
+        }
+
+        if (freeCount === 0) {
+            break;
+        }
+
+        const freeSum =
+            free.reduce(
+                (sum, i) => sum + x[i],
+                0
+            );
+
+        const adjustment =
+            (target -
+                fixedSum -
+                freeSum) /
+            freeCount;
+
+        let changed = false;
+
+        for (const i of free) {
+            const newValue =
+                x[i] + adjustment;
+
+            if (newValue < lower) {
+                x[i] = lower;
+                changed = true;
+            } else if (newValue > upper) {
+                x[i] = upper;
+                changed = true;
+            } else {
+                x[i] = newValue;
+            }
+        }
+
+        if (!changed) {
+            break;
+        }
+    }
+
+    // ----------------------------------------
+    // Convert to exact integer cents
+    // using largest remainder method
+    // ----------------------------------------
+
+    const floors =
+        x.map(v => Math.floor(v));
+
+    let remainder =
+        target -
+        floors.reduce(
+            (a, b) => a + b,
+            0
+        );
+
+    const fractions = x
+        .map((v, i) => ({
+            i,
+            frac: v - Math.floor(v)
+        }))
+        .sort(
+            (a, b) => b.frac - a.frac
+        );
+
+    for (
+        let k = 0;
+        k < remainder;
+        k++
+    ) {
+        floors[
+            fractions[
+                k % fractions.length
+            ].i
+        ]++;
+    }
+
+    return floors;
 }

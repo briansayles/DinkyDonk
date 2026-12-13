@@ -21,6 +21,11 @@ import {
 } from "../../domain/participants";
 import { getTournamentChanges } from "./tournamentChanges";
 import { createTournamentId } from "./tournamentId";
+import {
+  createTournamentDraft, getBountyCostError, getMysteryBountySettingsError,
+  getMysteryBountyTriggerError, mergeTournamentDraftChanges,
+} from "./tournamentDraft";
+import { generateMysteryBountiesForUpdate, getNewMysteryBountyPayouts } from "../network-viewer/viewerSummary";
 
 function normalizeTournaments(tournaments) {
   return tournaments.map((tournament) => ({
@@ -39,11 +44,13 @@ function getBustoutUpdates(tournament, count, timestamp = Date.now()) {
   };
 }
 
-export function useTournaments({ invokeCommand = invoke, now = Date.now, reconcilePayouts = true } = {}) {
+export function useTournaments({ invokeCommand = invoke, now = Date.now, reconcilePayouts = true, generateMysteryBounties = false, generateMysteryBountiesOnPoll = false } = {}) {
   const [tournaments, setTournaments] = useState([]);
   const [activeTournamentId, setActiveTournamentId] = useState(null);
   const [expandedTournamentId, setExpandedTournamentId] = useState(null);
   const [storageError, setStorageError] = useState("");
+  const [mysteryBountyError, setMysteryBountyError] = useState("");
+  const [mysteryBountyNotifications, setMysteryBountyNotifications] = useState([]);
   const [loadingTournaments, setLoadingTournaments] = useState(true);
   const [saving, setSaving] = useState(false);
   const [entryCountDrafts, setEntryCountDrafts] = useState({});
@@ -63,8 +70,22 @@ export function useTournaments({ invokeCommand = invoke, now = Date.now, reconci
   const fieldDraftsRef = useRef(new Map());
   const latestTournamentsRef = useRef(tournaments);
   const latestActiveTournamentIdRef = useRef(activeTournamentId);
+  const observedTournamentDataRef = useRef(null);
 
   function applyTournamentData(savedTournaments) {
+    const observed = observedTournamentDataRef.current;
+    if (generateMysteryBounties && observed &&
+        observed.activeTournamentId === savedTournaments.activeTournamentId) {
+      const previous = observed.tournaments.find((item) => item.id === observed.activeTournamentId);
+      const current = savedTournaments.tournaments.find((item) => item.id === savedTournaments.activeTournamentId);
+      if (previous && current) {
+        const notifications = getNewMysteryBountyPayouts(previous, current);
+        if (notifications.length) {
+          setMysteryBountyNotifications((pending) => [...pending, ...notifications]);
+        }
+      }
+    }
+    observedTournamentDataRef.current = savedTournaments;
     const normalized = normalizeTournaments(savedTournaments.tournaments);
     const normalizedTournaments = JSON.stringify(latestTournamentsRef.current) === JSON.stringify(normalized)
       ? latestTournamentsRef.current
@@ -105,6 +126,12 @@ export function useTournaments({ invokeCommand = invoke, now = Date.now, reconci
     }
 
     applyTournamentData({ ...savedTournaments, tournaments: updatedTournaments });
+    if (generateMysteryBountiesOnPoll) {
+      await persistTournamentData(
+        latestTournamentsRef.current, savedTournaments.activeTournamentId,
+        latestTournamentsRef.current, savedTournaments.activeTournamentId, false, true,
+      );
+    }
   }
 
   useEffect(() => {
@@ -161,12 +188,29 @@ export function useTournaments({ invokeCommand = invoke, now = Date.now, reconci
     baseTournaments = tournaments,
     baseActiveTournamentId = activeTournamentId,
     verifyActive = false,
+    retryConflictOnPoll = false,
+    onConflict = null,
   ) {
     if (!loadedSuccessfullyRef.current) {
       setStorageError("Tournament changes cannot be saved until the database has been loaded.");
       return false;
     }
     nextTournaments = nextTournaments.map(updateBustoutPayouts);
+    if (generateMysteryBounties) {
+      let generationError = "";
+      nextTournaments = nextTournaments.map((tournament) => {
+        try {
+          const previous = baseTournaments.find((item) => item.id === tournament.id);
+          const payouts = generateMysteryBountiesForUpdate(previous, tournament, now());
+          return payouts === null ? tournament : { ...tournament, mysteryBountyPayouts: payouts };
+        } catch (error) {
+          if (!(error instanceof Error)) throw error;
+          if (!generationError) generationError = `Mystery bounty for ${tournament.name}: ${error.message}`;
+          return tournament;
+        }
+      });
+      setMysteryBountyError(generationError);
+    }
     let changes;
     try {
       changes = getTournamentChanges(
@@ -198,6 +242,15 @@ export function useTournaments({ invokeCommand = invoke, now = Date.now, reconci
         return true;
       } catch (error) {
         failureSequenceRef.current += 1;
+        if (retryConflictOnPoll && String(error).includes("Conflict:")) {
+          console.warn("Mystery bounty generation will retry after a concurrent update.", error);
+          return false;
+        }
+        if (onConflict && String(error).includes("Conflict:")) {
+          console.warn("Tournament changed during save; retrying with the latest data.", error);
+          onConflict();
+          return false;
+        }
         console.error("Could not save tournament changes.", error);
         setStorageError(String(error).includes("Conflict:")
           ? "Tournament changes were not saved because the data changed elsewhere. Review the latest data and try again."
@@ -389,18 +442,52 @@ export function useTournaments({ invokeCommand = invoke, now = Date.now, reconci
   }
 
   async function saveTournament(tournament, editingId, editingBase) {
-    const baseTournaments = editingId && editingBase
-      ? tournaments.map((item) => item.id === editingId ? editingBase : item)
-      : tournaments;
-    if (editingId && !baseTournaments.some((item) => item.id === editingId)) {
-      setStorageError("The tournament was deleted. Your changes were not saved.");
-      return false;
+    if (!editingId) {
+      return persistTournamentData(
+        [...latestTournamentsRef.current, tournament], latestActiveTournamentIdRef.current,
+        latestTournamentsRef.current, latestActiveTournamentIdRef.current,
+      );
     }
-    const nextTournaments = editingId
-      ? tournaments.map((item) => (item.id === editingId ? tournament : item))
-      : [...tournaments, tournament];
 
-    return persistTournamentData(nextTournaments, activeTournamentId, baseTournaments, activeTournamentId);
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const baseTournaments = latestTournamentsRef.current;
+      const current = baseTournaments.find((item) => item.id === editingId);
+      if (!current) {
+        setStorageError("The tournament was deleted. Your changes were not saved.");
+        return false;
+      }
+      const merged = mergeTournamentDraftChanges(editingBase ?? current, tournament, current);
+      if (!merged) {
+        setStorageError("Tournament settings changed elsewhere. Review the latest data before saving your changes.");
+        return false;
+      }
+      const draft = createTournamentDraft(merged);
+      const draftError = getBountyCostError(draft) || getMysteryBountyTriggerError(draft) || getMysteryBountySettingsError(draft);
+      if (draftError) {
+        setStorageError(draftError);
+        return false;
+      }
+      const activeId = latestActiveTournamentIdRef.current;
+      let conflict = false;
+      const saved = await persistTournamentData(
+        baseTournaments.map((item) => item.id === editingId ? merged : item),
+        activeId, baseTournaments, activeId, false, false,
+        attempt === 0 ? () => { conflict = true; } : null,
+      );
+      if (saved) {
+        setStorageError("");
+        return true;
+      }
+      if (!conflict) return false;
+      try {
+        await loadTournaments();
+      } catch (error) {
+        console.error("Could not reload tournament after a concurrent update.", error);
+        setStorageError("Tournament changes could not be saved because the latest data could not be loaded.");
+        return false;
+      }
+    }
+    return false;
   }
 
   async function copyTournament(tournamentId) {
@@ -418,6 +505,17 @@ export function useTournaments({ invokeCommand = invoke, now = Date.now, reconci
       startingChipstack: source.startingChipstack ?? null,
       rebuysAllowed: source.rebuysAllowed ?? false,
       addonsAllowed: source.addonsAllowed ?? false,
+      bountiesEnabled: source.bountiesEnabled ?? false,
+      bountyMandatory: source.bountyMandatory ?? false,
+      bountyCost: source.bountyCost ?? null,
+      mysteryBountyEnabled: source.mysteryBountyEnabled ?? false,
+      mysteryBountyTrigger: source.mysteryBountyTrigger ?? "level",
+      mysteryBountyLevel: source.mysteryBountyLevel ?? null,
+      mysteryBountyPlayers: source.mysteryBountyPlayers ?? null,
+      mysteryBountyMin: source.mysteryBountyMin ?? 0,
+      mysteryBountyMax: source.mysteryBountyMax ?? 0,
+      mysteryBountySkew: source.mysteryBountySkew ?? 0,
+      mysteryBountyPayouts: null,
       buyinCost: source.buyinCost ?? null,
       buyinDescription: source.buyinDescription ?? null,
       rebuyCost: source.rebuyCost ?? null,
@@ -429,6 +527,7 @@ export function useTournaments({ invokeCommand = invoke, now = Date.now, reconci
       buyins: [],
       rebuys: [],
       addons: [],
+      bounties: [],
       otherPrizePool: 0,
       otherChipstack: 0,
       bustouts: [],
@@ -618,6 +717,8 @@ export function useTournaments({ invokeCommand = invoke, now = Date.now, reconci
       buyins: [],
       rebuys: [],
       addons: [],
+      bounties: [],
+      mysteryBountyPayouts: null,
       otherPrizePool: 0,
       otherChipstack: 0,
       bustouts: [],
@@ -734,10 +835,14 @@ export function useTournaments({ invokeCommand = invoke, now = Date.now, reconci
     clearTournamentFieldEdits,
     copyTournament,
     deleteTournament,
+    dismissMysteryBountyNotification: () => setMysteryBountyNotifications((pending) => pending.slice(1)),
     entryCountDrafts,
     endTournamentFieldEdit,
     expandedTournamentId,
+    getLatestTournament: (id) => latestTournamentsRef.current.find((item) => item.id === id),
     loadingTournaments,
+    mysteryBountyError,
+    mysteryBountyNotifications,
     loadTournaments: reloadTournaments,
     persistTournamentData,
     payoutDrafts,
