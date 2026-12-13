@@ -8,7 +8,7 @@
  * <https://www.gnu.org/licenses/agpl-3.0.html> for details.
  */
 
-import { getEntryContributions, normalizeMaxPlayersPerTable } from "./tournament.js";
+import { getBountySummary, getEntryContributions, normalizeMaxPlayersPerTable } from "./tournament.js";
 
 const structureColumns = [
   "Section",
@@ -113,6 +113,7 @@ export function createTournamentCsvExports(tournament) {
   const buyins = tournament.buyins ?? [];
   const rebuys = tournament.rebuys ?? [];
   const addons = tournament.addons ?? [];
+  const bounties = tournament.bounties ?? [];
   const bustouts = tournament.bustouts ?? [];
   const buyinTotals = getEntryContributions(
     buyins.length, tournament.buyinCost, tournament.startingChipstack,
@@ -131,6 +132,9 @@ export function createTournamentCsvExports(tournament) {
     addonTotals.contribution + Number(tournament.otherPrizePool ?? 0);
   const totalChipsInPlay = buyinTotals.chipsInPlay + rebuyTotals.chipsInPlay +
     addonTotals.chipsInPlay + Number(tournament.otherChipstack ?? 0);
+  const bounty = getBountySummary({
+    ...tournament, buyinCount: buyins.length, bountyCount: bounties.length,
+  });
 
   const structureRows = [
     settingRow("ID", tournament.id),
@@ -143,6 +147,16 @@ export function createTournamentCsvExports(tournament) {
     settingRow("Add-ons Allowed", tournament.addonsAllowed),
     settingRow("Add-on Cost", tournament.addonCost, tournament.addonDescription),
     settingRow("Add-on Chipstack", tournament.addonChipstack),
+    settingRow("Bounties Enabled", tournament.bountiesEnabled ?? false),
+    settingRow("Bounty Mandatory", tournament.bountyMandatory ?? false),
+    settingRow("Bounty Cost", tournament.bountyCost),
+    settingRow("Mystery Bounty Enabled", tournament.mysteryBountyEnabled ?? false),
+    settingRow("Mystery Bounty Trigger", tournament.mysteryBountyTrigger),
+    settingRow("Mystery Bounty Level", tournament.mysteryBountyLevel),
+    settingRow("Mystery Bounty Players", tournament.mysteryBountyPlayers),
+    settingRow("Mystery Bounty Minimum", tournament.mysteryBountyMin ?? 0),
+    settingRow("Mystery Bounty Maximum", tournament.mysteryBountyMax ?? 0),
+    settingRow("Mystery Bounty Skew", tournament.mysteryBountySkew ?? 0),
     settingRow("Percent Paid", tournament.percentPaid),
     settingRow("Payout Model", tournament.payoutModel),
     settingRow("Allow Payout Override", tournament.allowPayoutOverride),
@@ -179,6 +193,8 @@ export function createTournamentCsvExports(tournament) {
     summaryRow("Buy-ins", buyins.length),
     summaryRow("Rebuys", rebuys.length),
     summaryRow("Add-ons", addons.length),
+    summaryRow("Bounties", bounty.count),
+    summaryRow("Bounty Prize Pool", bounty.prizePool),
     summaryRow("Total Entries", buyins.length + rebuys.length + addons.length),
     summaryRow("Bustouts", bustouts.length),
     summaryRow(
@@ -209,6 +225,7 @@ export function createTournamentCsvExports(tournament) {
     ),
     ...entryRows("Rebuy", rebuys, tournament.rebuyCost, tournament.rebuyChipstack),
     ...entryRows("Add-on", addons, tournament.addonCost, tournament.addonChipstack),
+    ...entryRows("Bounty", bounties, tournament.bountyCost, null),
     ...bustouts.map((bustout, index) => ({
       "Record Type": "Bustout",
       Index: index + 1,

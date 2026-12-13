@@ -16,6 +16,7 @@ export const participantFields = {
   buyinCount: "buyins",
   rebuyCount: "rebuys",
   addonCount: "addons",
+  bountyCount: "bounties",
   bustoutCount: "bustouts",
 };
 

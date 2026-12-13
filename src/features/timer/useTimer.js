@@ -30,6 +30,8 @@ export function useTimer({
   updateTournamentTimer,
   readOnly = false,
   clockOffsetMs = 0,
+  bountyNotification,
+  onBountyNotificationComplete,
 }) {
   const [clockNowMs, setClockNowMs] = useState(() => Date.now() + clockOffsetMs);
   const [timerChips, setTimerChips] = useState([]);
@@ -47,6 +49,30 @@ export function useTimer({
   const previousChipLevelRef = useRef(null);
   const previousLevelRef = useRef(null);
   const previousWarningLevelRef = useRef(null);
+  const completedBountyRef = useRef(onBountyNotificationComplete);
+  const soundedBountyRef = useRef(null);
+  completedBountyRef.current = onBountyNotificationComplete;
+
+  useEffect(() => {
+    if (!bountyNotification) return undefined;
+    if (soundedBountyRef.current !== bountyNotification) {
+      soundedBountyRef.current = bountyNotification;
+      const volume = timerSettingsRef.current.volume;
+      if ((!readOnly || viewerAudioEnabled) && volume > 0) {
+        if (!readOnly && !audioContextRef.current) prepareTimerAudio();
+        playTimerAlarm(audioContextRef.current, volume, "single-ding", () => {}, () => {
+          if (readOnly) {
+            setViewerAudioEnabled(false);
+            setViewerAudioError("Sound was interrupted. Tap Enable sound to try again.");
+          } else {
+            setTimerSettingsError("The mystery bounty sound could not be played.");
+          }
+        });
+      }
+    }
+    const timeout = window.setTimeout(() => completedBountyRef.current?.(), 10_000);
+    return () => window.clearTimeout(timeout);
+  }, [bountyNotification, readOnly]);
 
   const elapsedMs = activeTournament?.timerElapsedMs ?? 0;
   const timerIsRunning = activeTournament?.timerIsRunning ?? false;

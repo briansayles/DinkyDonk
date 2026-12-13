@@ -10,7 +10,7 @@
 
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { chipStackMatchesStarting, createGuidedTournamentStructure, createLevelBefore, formatChipDenomination, formatChipNumber, formatChipStackTotal, getAggressivenessEvaluation, getCurrentLevel, getCurrentOrLastLevel, getEffectivePayouts, getLevelStatistics, getPayoutTimerMessage, getStartingBigBlindMultiple, getStructureSupportedPlayers, hasLargeLevelChange, hasSmallLevelChange, normalizeMaxPlayersPerTable, sortLevels, updateBustoutPayouts } from "./tournament.js";
+import { chipStackMatchesStarting, createGuidedTournamentStructure, createLevelBefore, formatChipDenomination, formatChipNumber, formatChipStackTotal, getAggressivenessEvaluation, getCurrentLevel, getCurrentOrLastLevel, getEffectivePayouts, getLevelStatistics, getPayoutTimerMessage, getStartingBigBlindMultiple, getStructureSupportedPlayers, hasLargeLevelChange, hasSmallLevelChange, isMysteryBountyTriggered, normalizeMaxPlayersPerTable, sortLevels, updateBustoutPayouts } from "./tournament.js";
 
 test("inserting before blind levels uses the preceding curated value, including scale boundaries", () => {
   const first = { duration: 15, smallBlind: 100, bigBlind: 200, ante: 25, isBreak: false };
@@ -466,6 +466,40 @@ test("the last timed level remains visible at zero after the schedule", () => {
   assert.equal(getCurrentOrLastLevel(levels, 150_000).remainingMs, 0);
   assert.equal(getCurrentLevel(levels, 90_000), null);
   assert.equal(getCurrentOrLastLevel([{ duration: 0 }], 1_000), null);
+});
+
+test("mystery bounty triggers use completed blind levels and include breaks", () => {
+  const tournament = {
+    bountiesEnabled: true, mysteryBountyEnabled: true, mysteryBountyTrigger: "level",
+    mysteryBountyLevel: 2,
+    levels: [{ duration: 1 }, { isBreak: true, duration: 0.5 }, { duration: 2 }],
+  };
+  const check = (elapsedMs, settings = tournament) =>
+    isMysteryBountyTriggered({ tournament: settings, elapsedMs });
+  assert.equal(check(209_999), false);
+  assert.equal(check(210_000), true);
+  assert.equal(check(300_000), true);
+  assert.equal(check(300_000, { ...tournament, mysteryBountyLevel: 3 }), false);
+  assert.equal(check(300_000, { ...tournament, bountiesEnabled: false }), false);
+  assert.equal(check(300_000, { ...tournament, mysteryBountyEnabled: false }), false);
+});
+
+test("mystery bounty triggers use remaining players and effective payout places", () => {
+  const tournament = {
+    bountiesEnabled: true, mysteryBountyEnabled: true,
+    mysteryBountyTrigger: "players", mysteryBountyPlayers: 5,
+  };
+  const check = (settings, startingPlayers, remainingPlayers, effectivePayoutPlaces) =>
+    isMysteryBountyTriggered({ tournament: settings, startingPlayers, remainingPlayers, effectivePayoutPlaces });
+  assert.equal(check(tournament, 20, 6, 3), false);
+  assert.equal(check(tournament, 20, 5, 3), true);
+  assert.equal(check(tournament, 20, 4, 3), true);
+  assert.equal(check(tournament, 0, 0, 0), false);
+  const inMoney = { ...tournament, mysteryBountyTrigger: "inMoney" };
+  assert.equal(check(inMoney, 20, 4, 3), false);
+  assert.equal(check(inMoney, 20, 3, 3), true);
+  assert.equal(check(inMoney, 20, 3, 4), true);
+  assert.equal(check(inMoney, 20, 0, 0), false);
 });
 
 test("per-player stack matches the displayed total even with unused chips", () => {

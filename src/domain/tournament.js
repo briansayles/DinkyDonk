@@ -9,7 +9,7 @@
  */
 
 import { getCurrency } from "locale-currency";
-import { formatChipNumber } from "./timerDisplay.js";
+import { formatChipNumber, getLevelDurationMs } from "./timerDisplay.js";
 
 export {
   formatAmount, formatBlinds, formatChipDenomination, formatChipNumber,
@@ -434,6 +434,37 @@ export function getEntryContributions(count, cost, chipstack) {
   };
 }
 
+export function getBountySummary({ bountiesEnabled, bountyMandatory, bountyCost, bountyCount = 0, buyinCount = 0 }) {
+  const count = bountiesEnabled ? (bountyMandatory ? buyinCount : bountyCount) : 0;
+  return { count, prizePool: getEntryContributions(count, bountyCost, 0).contribution };
+}
+
+export function isMysteryBountyTriggered({ tournament, elapsedMs, startingPlayers, remainingPlayers, effectivePayoutPlaces }) {
+  if (!tournament?.bountiesEnabled || !tournament.mysteryBountyEnabled) return false;
+  if (tournament.mysteryBountyTrigger === "level") {
+    const target = Number(tournament.mysteryBountyLevel);
+    if (!Number.isInteger(target) || target < 1 || !Number.isFinite(elapsedMs)) return false;
+    let blindLevel = 0;
+    let endMs = 0;
+    for (const level of tournament.levels) {
+      const duration = getLevelDurationMs(level);
+      endMs += duration;
+      if (!level.isBreak && ++blindLevel === target) {
+        return duration > 0 && elapsedMs >= endMs;
+      }
+    }
+    return false;
+  }
+  if (!Number.isInteger(startingPlayers) || startingPlayers <= 0 ||
+      !Number.isInteger(remainingPlayers) || remainingPlayers < 0) return false;
+  const threshold = tournament.mysteryBountyTrigger === "players"
+    ? Number(tournament.mysteryBountyPlayers)
+    : tournament.mysteryBountyTrigger === "inMoney"
+      ? effectivePayoutPlaces
+      : 0;
+  return Number.isInteger(threshold) && threshold > 0 && remainingPlayers <= threshold;
+}
+
 export function normalizeMaxPlayersPerTable(value) {
   const parsedValue = Number(value);
   const count = Number.isFinite(parsedValue)
@@ -689,7 +720,7 @@ export function getAggressivenessEvaluation(aggressiveness) {
   return aggressiveness < 0.04 ? "Balanced" : "Fast";
 }
 
-export function formatCurrency(value) {
+export function formatCurrency(value, fractionDigits) {
   const locale = Intl.NumberFormat().resolvedOptions().locale;
   const region = new Intl.Locale(locale).maximize().region;
   const currency = getCurrency(locale) ?? getCurrency(region) ?? "USD";
@@ -697,7 +728,9 @@ export function formatCurrency(value) {
   return new Intl.NumberFormat(locale, {
     style: "currency",
     currency,
-    minimumFractionDigits: 0,
+    ...(fractionDigits === undefined
+      ? { minimumFractionDigits: 0 }
+      : { minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits }),
   }).format(Number(value));
 }
 
@@ -875,6 +908,13 @@ export function generateMysteryBounties(
     const minCents = Math.round(minBounty * 100);
     const maxCents = Math.round(maxBounty * 100);
 
+    if (![totalPoolCents, minCents, maxCents].every(Number.isSafeInteger) ||
+        totalPoolCents < 0 || minCents < 0 || maxCents < minCents ||
+        !Number.isSafeInteger(numPlayers) || numPlayers < 1 ||
+        !Number.isFinite(skew)) {
+        throw new Error("Invalid mystery bounty pool, limits, player count, or skew.");
+    }
+
     if (totalPoolCents < numPlayers * minCents) {
         throw new Error("Pool too small.");
     }
@@ -883,8 +923,8 @@ export function generateMysteryBounties(
         throw new Error("Pool too large.");
     }
 
-    if (skew <= 0) {
-        throw new Error("skew must be > 0");
+    if (skew < 0) {
+        throw new Error("skew must be non-negative");
     }
 
     // ----------------------------------------
@@ -893,7 +933,7 @@ export function generateMysteryBounties(
 
     const weights = Array.from(
         { length: numPlayers },
-        () => Math.pow(-Math.log(Math.random()), skew)
+        () => Math.pow(-Math.log(Math.max(Number.MIN_VALUE, Math.random())), skew)
     );
 
     const weightSum =
@@ -907,7 +947,7 @@ export function generateMysteryBounties(
         w =>
             minCents +
             availablePool *
-                (w / weightSum)
+                (weightSum > 0 ? w / weightSum : 1 / numPlayers)
     );
 
     // ----------------------------------------

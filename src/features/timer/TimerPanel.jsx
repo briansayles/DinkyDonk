@@ -16,8 +16,17 @@ import {
   formatChipDenomination,
   formatChipNumber,
   formatClock,
+  formatCurrency,
   normalizeEdgeSpotQuantity,
 } from "../../domain/tournament";
+
+function formatOrdinalPlace(place) {
+  const lastTwoDigits = place % 100;
+  const suffix = lastTwoDigits >= 11 && lastTwoDigits <= 13
+    ? "th"
+    : ({ 1: "st", 2: "nd", 3: "rd" }[place % 10] ?? "th");
+  return `${place.toLocaleString()}${suffix}`;
+}
 
 function TimerChip({ chip, onAnimationEnd, onDoubleClick }) {
   const chipRef = useRef(null);
@@ -297,9 +306,11 @@ function AnimatedBlindValue({ className, direction, value }) {
 export default function TimerPanel({
   activeTimerMessage,
   activeTimerMessageIndex,
+  bountyNotification,
   children,
   currentLevel,
   elapsedMs,
+  headerActions,
   hourProgress,
   management,
   minuteProgress,
@@ -405,7 +416,7 @@ export default function TimerPanel({
   useLayoutEffect(() => {
     const container = messageRef.current;
     const text = container?.firstElementChild;
-    if (!readOnly || !container || !text) return;
+    if ((!readOnly && !bountyNotification) || !container || !text) return;
 
     function fitMessage() {
       text.style.removeProperty("font-size");
@@ -439,22 +450,24 @@ export default function TimerPanel({
     return () => {
       observer.disconnect();
     };
-  }, [readOnly, hasCurrentLevel, activeTimerMessage, activeTimerMessageIndex]);
+  }, [readOnly, hasCurrentLevel, activeTimerMessage, activeTimerMessageIndex, bountyNotification]);
 
   const timerMessage = (
-    <div ref={messageRef} className="timer-message" aria-live="polite">
+    <div ref={messageRef} className={`timer-message${bountyNotification ? " timer-bounty-notification" : ""}`} aria-live="polite">
       <span
-        key={activeTimerMessageIndex}
-        className={`timer-message-text${timerMessageCount === 1 ? " timer-message-text-static" : ""}`}
+        key={bountyNotification ? "bounty" : activeTimerMessageIndex}
+        className={`timer-message-text${bountyNotification || timerMessageCount === 1 ? " timer-message-text-static" : ""}`}
       >
-        {activeTimerMessage}
+        {bountyNotification
+          ? `Mystery Bounty Won: ${formatCurrency(bountyNotification.amount, 2)} for ${formatOrdinalPlace(bountyNotification.place)} place knockout`
+          : activeTimerMessage}
       </span>
     </div>
   );
 
   return (
     <div className={`timer-display${isPaused ? " timer-display-paused" : ""}`}>
-      <div className="timer-current-blinds-row">
+      <div className={`timer-current-blinds-row${headerActions ? " timer-current-blinds-row-extra-actions" : ""}`}>
         <div className="timer-current-blinds-logo-slot">
           <img src="/dinkydonk_logo_transparent_edges.png" alt="DinkyDonk" />
         </div>
@@ -482,6 +495,7 @@ export default function TimerPanel({
           <p className="timer-blinds-label">Current Blinds</p>
         </div>
         <div className="timer-current-blinds-actions">
+          {headerActions}
           <button
             className="timer-qr-fullscreen-button"
             type="button"
@@ -616,11 +630,14 @@ export default function TimerPanel({
             {timerMessage}
           </div>
         ) : (
-          <p className="timer-complete">
-            {totalDurationMs === 0
-              ? "This structure has no timed levels."
-              : "Tournament complete"}
-          </p>
+          <>
+            <p className="timer-complete">
+              {totalDurationMs === 0
+                ? "This structure has no timed levels."
+                : "Tournament complete"}
+            </p>
+            {bountyNotification && <div className="timer-bounty-no-clock">{timerMessage}</div>}
+          </>
         )}
       </div>
       {management && <TimerManagementControls management={management} />}

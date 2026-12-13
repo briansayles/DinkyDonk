@@ -331,7 +331,7 @@
   animation-delay: var(--timer-color-offset, 0ms);
 }
 
-.timer-tab-panel-active :not(.timer-left-chips, .timer-left-chips *, .timer-fullscreen-error, .timer-payout-match) {
+.timer-tab-panel-active :not(.timer-left-chips, .timer-left-chips *, .timer-fullscreen-error) {
   color: var(--timer-complementary-text-color);
 }
 
@@ -529,6 +529,25 @@
   display: grid;
   grid-area: current;
   grid-template-columns: minmax(3rem, 1fr) minmax(0, 12fr) minmax(3rem, 1fr);
+}
+
+.timer-current-blinds-row-extra-actions {
+  grid-template-columns: minmax(7.25rem, 1fr) minmax(0, 12fr) minmax(7.25rem, 1fr);
+}
+
+.timer-current-blinds-row-extra-actions .timer-current-blinds-actions {
+  position: relative;
+  z-index: 2;
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 0.25rem;
+}
+
+@media (max-width: 700px) {
+  .timer-current-blinds-row-extra-actions {
+    grid-template-columns: minmax(3rem, 1fr) minmax(0, 12fr) minmax(7.25rem, 1fr);
+  }
 }
 
 .timer-blinds-group {
@@ -1083,18 +1102,6 @@
   padding-right: 0.15rem;
 }
 
-.timer-payout-total {
-  position: relative;
-}
-
-.timer-payout-match {
-  position: absolute;
-  left: 0.15rem;
-  color: #55e878;
-  font-size: 1.15em;
-  line-height: 1;
-}
-
 .timer-right-bottom {
   grid-area: right-bottom;
 }
@@ -1130,6 +1137,17 @@
 
 .timer-chip-coloring-up {
   animation: timer-chip-color-up 4s linear infinite;
+}
+
+.timer-tab-panel-active .timer-bounty-pulse {
+  animation: timer-chip-color-up 4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timer-tab-panel-active .timer-bounty-pulse {
+    animation: none;
+    text-decoration: underline;
+  }
 }
 
 .timer-chip-entering {
@@ -1473,6 +1491,21 @@
 
 .timer-message-text-static {
   animation: none;
+}
+
+.timer-bounty-notification .timer-message-text {
+  background: rgba(15, 54, 35, 0.96);
+  border: 2px solid #f7d268;
+  border-radius: 0.5rem;
+  color: #fff;
+  padding: 0.2em 0.4em;
+}
+
+.timer-bounty-no-clock .timer-message {
+  position: static;
+  width: 100%;
+  height: auto;
+  transform: none;
 }
 
 @keyframes timer-message-fade {

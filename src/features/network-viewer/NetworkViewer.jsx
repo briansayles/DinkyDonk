@@ -8,14 +8,15 @@
  * <https://www.gnu.org/licenses/agpl-3.0.html> for details.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { formatChipNumber, formatCurrency, sortChips, sortLevels } from "../../domain/tournament";
+import { formatChipNumber, formatCurrency, isMysteryBountyTriggered, sortChips, sortLevels } from "../../domain/tournament";
 import { defaultTimerSettings, normalizeTimerSettings } from "../settings/timerSettings";
 import TimerPanel from "../timer/TimerPanel";
+import TimerIcon from "../timer/TimerIcon";
 import { getDisplayedTimerMessage, getTimerMessages } from "../timer/timerMessages";
 import { useTimer } from "../timer/useTimer";
-import { getViewerSummary } from "./viewerSummary";
+import { getNewRevealedMysteryBounties, getViewerSummary } from "./viewerSummary";
 import { getRequestedTournamentId, getTimerWindowName, getTournamentUrl, getViewerShareUrl } from "./viewerShare";
 import { startViewerWakeLock } from "./viewerWakeLock";
 
@@ -25,11 +26,29 @@ const VIEWER_SYNC_INTERVAL_MS = 1_000;
 export default function NetworkViewer() {
   const tournamentId = getRequestedTournamentId(window.location);
   const [tournament, setTournament] = useState(null);
+  const [bountyNotifications, setBountyNotifications] = useState([]);
+  const previousBountySnapshot = useRef(null);
   const [showNetworkViewerQr, setShowNetworkViewerQr] = useState(false);
   const [status, setStatus] = useState("Connecting to the desktop app...");
   const [audioSettings, setAudioSettings] = useState(defaultTimerSettings);
   const [volume, setVolume] = useState(defaultTimerSettings.volume);
+  const lastVolume = useRef(defaultTimerSettings.volume);
   const viewerTimerSettings = useMemo(() => ({ ...audioSettings, volume }), [audioSettings, volume]);
+
+  useEffect(() => {
+    const previous = previousBountySnapshot.current;
+    if (!tournament || previous?.id !== tournament.id ||
+        (previous.revealedMysteryBounties?.length > 0 &&
+          !tournament.revealedMysteryBounties?.length)) {
+      setBountyNotifications([]);
+    } else {
+      const newBounties = getNewRevealedMysteryBounties(previous, tournament);
+      if (newBounties.length) {
+        setBountyNotifications((pending) => [...pending, ...newBounties]);
+      }
+    }
+    previousBountySnapshot.current = tournament;
+  }, [tournament]);
 
   useEffect(() => {
     // Lets the director's "View timer" link find and reuse this tab.
@@ -119,8 +138,6 @@ export default function NetworkViewer() {
 
   const summary = useMemo(() => tournament ? getViewerSummary(tournament) : null, [tournament]);
   const payoutTotal = summary?.payouts.reduce((total, payout) => total + payout, 0) ?? 0;
-  const payoutsMatchPrizePool = summary !== null &&
-    Math.round(payoutTotal * 100) === Math.round(summary.totalPrizePool * 100);
   const { messages, averageChipstackMessage } = getTimerMessages({
     name: tournament?.name,
     startingPlayers: tournament?.buyinCount ?? 0,
@@ -139,11 +156,20 @@ export default function NetworkViewer() {
     timerMessages: messages,
     timerSettings: viewerTimerSettings,
     readOnly: true,
+    bountyNotification: bountyNotifications[0],
+    onBountyNotificationComplete: () => setBountyNotifications((pending) => pending.slice(1)),
   });
   const message = getDisplayedTimerMessage(
     timer.activeTimerMessage, timer.activeTimerMessageIndex, messages,
     averageChipstackMessage, summary?.averageChipstack ?? 0, timer.currentLevel,
   );
+  const bountyTriggered = isMysteryBountyTriggered({
+    tournament,
+    elapsedMs: timer.currentElapsedMs,
+    startingPlayers: tournament?.buyinCount,
+    remainingPlayers: summary?.remainingPlayers,
+    effectivePayoutPlaces: summary?.effectivePayoutPlaces,
+  });
   const viewerUrl = getViewerShareUrl(window.location, tournamentId ?? tournament?.id);
   const viewerShare = !showNetworkViewerQr ? null : !viewerUrl ? (
     <p className="network-viewer-share-warning">
@@ -172,8 +198,41 @@ export default function NetworkViewer() {
             activeTimerMessage={message}
             activeTimerMessageIndex={timer.activeTimerMessageIndex}
             timerMessageCount={messages.length}
+            bountyNotification={bountyNotifications[0]}
             currentLevel={timer.currentLevel}
             elapsedMs={timer.elapsedMs}
+            headerActions={
+              <div className="network-viewer-sound-controls">
+                <button className="timer-qr-fullscreen-button" type="button"
+                  onClick={() => {
+                    if (!timer.viewerAudioEnabled) {
+                      void timer.enableViewerAudio();
+                    } else if (volume > 0) {
+                      lastVolume.current = volume;
+                      setVolume(0);
+                    } else {
+                      setVolume(lastVolume.current);
+                    }
+                  }}
+                  aria-label={!timer.viewerAudioEnabled ? "Enable sound" : volume > 0 ? "Mute sound" : "Unmute sound"}
+                  title={!timer.viewerAudioEnabled ? "Enable sound" : volume > 0 ? "Mute sound" : "Unmute sound"}>
+                  <TimerIcon name={!timer.viewerAudioEnabled || volume === 0 ? "muted" : "volume"} />
+                </button>
+                {timer.viewerAudioEnabled && <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.01"
+                  value={volume}
+                  onChange={(event) => {
+                    const nextVolume = Number(event.target.value);
+                    if (nextVolume > 0) lastVolume.current = nextVolume;
+                    setVolume(nextVolume);
+                  }}
+                  aria-label="Viewer volume"
+                />}
+              </div>
+            }
             hourProgress={timer.hourProgress}
             minuteProgress={timer.minuteProgress}
             nextLevel={timer.nextLevel}
@@ -194,6 +253,10 @@ export default function NetworkViewer() {
                 <dt>Starting players</dt><dd>{formatChipNumber(tournament.buyinCount)}</dd>
                 <dt>Players remaining</dt><dd>{formatChipNumber(summary.remainingPlayers)}</dd>
                 <dt>Players paid</dt><dd>{formatChipNumber(summary.effectivePayoutPlaces)}</dd>
+                {tournament.bountiesEnabled && <>
+                  <dt className={bountyTriggered ? "timer-bounty-pulse" : undefined}>Bounty prize pool</dt>
+                  <dd className={bountyTriggered ? "timer-bounty-pulse" : undefined}>{formatCurrency(summary.bountyPrizePool)}</dd>
+                </>}
               </dl>
               <section className="network-viewer-payouts" aria-label="Payouts">
                 <hr className="network-viewer-payouts-divider" />
@@ -214,16 +277,6 @@ export default function NetworkViewer() {
                       <tr>
                         <th scope="row">Total</th>
                         <td className="timer-payout-total">
-                          {payoutsMatchPrizePool && (
-                            <span
-                              className="timer-payout-match"
-                              role="img"
-                              aria-label="Payouts match the prize pool"
-                              title="Payouts match the prize pool"
-                            >
-                              ✓
-                            </span>
-                          )}
                           {formatCurrency(payoutTotal)}
                         </td>
                       </tr>
@@ -232,26 +285,9 @@ export default function NetworkViewer() {
                 </div>
               </section>
             </div>
-            <div className="timer-bottom-center network-viewer-audio">
-              {!timer.viewerAudioEnabled && (
-                <button type="button" onClick={timer.enableViewerAudio}>Enable sound</button>
-              )}
-              {timer.viewerAudioEnabled && (
-                <label className="timer-volume-control">
-                  <span>Viewer volume</span>
-                  <input
-                    type="range"
-                    min="0"
-                    max="1"
-                    step="0.01"
-                    value={volume}
-                    onChange={(event) => setVolume(Number(event.target.value))}
-                    aria-label="Viewer volume"
-                  />
-                </label>
-              )}
-              {timer.viewerAudioError && <p role="alert">{timer.viewerAudioError}</p>}
-            </div>
+            {timer.viewerAudioError && <div className="timer-bottom-center network-viewer-audio">
+              <p role="alert">{timer.viewerAudioError}</p>
+            </div>}
           </TimerPanel>
         </div>
       )}

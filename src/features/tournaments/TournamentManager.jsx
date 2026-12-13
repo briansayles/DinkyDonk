@@ -22,7 +22,7 @@ import {
 import GuidedTournamentReview from "./GuidedTournamentReview";
 import TournamentEditor from "./TournamentEditor";
 import TournamentList from "./TournamentList";
-import { createTournamentDraft, tournamentFromDraft } from "./tournamentDraft";
+import { BOUNTY_COST_ERROR, MYSTERY_BOUNTY_AMOUNTS_ERROR, MYSTERY_BOUNTY_LEVEL_ERROR, MYSTERY_BOUNTY_SKEW_ERROR, MYSTERY_BOUNTY_TRIGGER_ERROR, createTournamentDraft, draftValuesEqual, getBountyCostError, getMysteryBountySettingsError, getMysteryBountyTriggerError, tournamentFromDraft } from "./tournamentDraft";
 import { useTournaments } from "./useTournaments";
 
 const questions = [
@@ -30,6 +30,7 @@ const questions = [
   { key: "players", label: "Approximately how many players will you have?", step: 1, min: 1, max: MAX_PARTICIPANT_COUNT },
   { key: "durationHours", label: "How long should the tournament last? (hours)", step: "any", min: 0 },
 ];
+const draftErrors = [BOUNTY_COST_ERROR, MYSTERY_BOUNTY_AMOUNTS_ERROR, MYSTERY_BOUNTY_LEVEL_ERROR, MYSTERY_BOUNTY_SKEW_ERROR, MYSTERY_BOUNTY_TRIGGER_ERROR];
 
 export default function TournamentManager({ embedded = false, onActiveTournamentChange }) {
   const invokeCommand = useCallback((command, args) => {
@@ -129,7 +130,7 @@ export default function TournamentManager({ embedded = false, onActiveTournament
         setError("The tournament could not be saved. Please try again.");
         return;
       }
-      editingBase.current = null;
+      editingBase.current = tournament;
       pushNetworkAppHistoryState("Tournaments", "editor", tournament.id);
       setEditingId(tournament.id);
       const nextDraft = createTournamentDraft(tournament);
@@ -162,6 +163,13 @@ export default function TournamentManager({ embedded = false, onActiveTournament
   async function saveDraftChanges(draftToSave, id, force = false) {
     if (!draftToSave || !id) return false;
     const snapshot = JSON.stringify(draftToSave);
+    const draftError = getBountyCostError(draftToSave) || getMysteryBountyTriggerError(draftToSave) || getMysteryBountySettingsError(draftToSave);
+    if (draftError) {
+      lastAttemptedDraft.current = snapshot;
+      setError(draftError);
+      return false;
+    }
+    setError((current) => draftErrors.includes(current) ? "" : current);
     if (snapshot === lastSavedDraft.current) return true;
     if (!force && snapshot === lastAttemptedDraft.current) return false;
 
@@ -170,8 +178,34 @@ export default function TournamentManager({ embedded = false, onActiveTournament
     const tournament = tournamentFromDraft(draftToSave, id, existing);
     const saved = await controls.saveTournament(tournament, id, editingBase.current);
     if (saved) {
-      editingBase.current = tournament;
-      lastSavedDraft.current = snapshot;
+      const savedTournament = controls.getLatestTournament(id);
+      if (!savedTournament) {
+        setError("The saved tournament could not be found. Reload the latest data.");
+        return false;
+      }
+      const baseDraft = createTournamentDraft(editingBase.current ?? tournament);
+      const submittedDraft = createTournamentDraft(tournament);
+      const savedDraft = createTournamentDraft(savedTournament);
+      const rebasedDraft = { ...draftToSave };
+      for (const field of Object.keys(savedDraft)) {
+        if (draftValuesEqual(submittedDraft[field], baseDraft[field]) &&
+            !draftValuesEqual(savedDraft[field], baseDraft[field])) {
+          rebasedDraft[field] = savedDraft[field];
+        }
+      }
+      editingBase.current = savedTournament;
+      lastSavedDraft.current = JSON.stringify(rebasedDraft);
+      lastAttemptedDraft.current = lastSavedDraft.current;
+      setDraft((current) => {
+        if (!current) return current;
+        const next = { ...current };
+        for (const field of Object.keys(rebasedDraft)) {
+          if (draftValuesEqual(current[field], draftToSave[field])) {
+            next[field] = rebasedDraft[field];
+          }
+        }
+        return next;
+      });
     }
     return saved;
   }
@@ -179,7 +213,11 @@ export default function TournamentManager({ embedded = false, onActiveTournament
   useEffect(() => {
     if (!draft || !editingId || controls.saving) return undefined;
     const snapshot = JSON.stringify(draft);
-    if (snapshot === lastSavedDraft.current || snapshot === lastAttemptedDraft.current) {
+    if (snapshot === lastSavedDraft.current) {
+      setError((current) => draftErrors.includes(current) ? "" : current);
+      return undefined;
+    }
+    if (snapshot === lastAttemptedDraft.current) {
       return undefined;
     }
     const timeoutId = window.setTimeout(() => {
@@ -254,6 +292,12 @@ export default function TournamentManager({ embedded = false, onActiveTournament
 
   async function saveTournament(event) {
     event.preventDefault();
+    const draftError = getBountyCostError(draft) || getMysteryBountyTriggerError(draft) || getMysteryBountySettingsError(draft);
+    if (draftError) {
+      setError(draftError);
+      return;
+    }
+    setError("");
     const existing = editingId ? controls.tournaments.find((item) => item.id === editingId) : null;
     const tournament = tournamentFromDraft(draft, editingId, existing);
     if (await controls.saveTournament(tournament, editingId, editingBase.current)) {

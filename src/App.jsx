@@ -22,8 +22,10 @@ import {
   DEFAULT_ALLOW_PAYOUT_OVERRIDE,
   DEFAULT_PAYOUT_MODEL,
   DEFAULT_PERCENT_PAID,
+  getBountySummary,
   getEntryContributions,
   getEffectivePayouts,
+  isMysteryBountyTriggered,
   normalizeMaxPlayersPerTable,
 } from "./domain/tournament";
 import {
@@ -45,8 +47,9 @@ import SettingsPanel from "./features/settings/SettingsPanel";
 import { useTimerSettings } from "./features/settings/useTimerSettings";
 import TournamentEditor from "./features/tournaments/TournamentEditor";
 import TournamentList from "./features/tournaments/TournamentList";
+import MysteryBountyDialog from "./features/tournaments/MysteryBountyDialog";
 import GuidedTournamentReview from "./features/tournaments/GuidedTournamentReview";
-import { createTournamentDraft, tournamentFromDraft } from "./features/tournaments/tournamentDraft";
+import { createTournamentDraft, getBountyCostError, getMysteryBountySettingsError, getMysteryBountyTriggerError, tournamentFromDraft } from "./features/tournaments/tournamentDraft";
 import "./App.css";
 
 const tabs = ["Tournaments", "Settings", "About"];
@@ -118,7 +121,7 @@ function App() {
   const [networkPageOpenError, setNetworkPageOpenError] = useState("");
   const [newRelease, setNewRelease] = useState(null);
   const [releaseLinkError, setReleaseLinkError] = useState("");
-  const tournamentState = useTournaments();
+  const tournamentState = useTournaments({ generateMysteryBounties: true, generateMysteryBountiesOnPoll: true });
   const {
     activeTournament,
     activeTournamentId,
@@ -128,6 +131,7 @@ function App() {
     entryCountDrafts,
     expandedTournamentId,
     loadingTournaments,
+    mysteryBountyError,
     persistTournamentData,
     payoutDrafts,
     payoutPlaceDrafts,
@@ -675,6 +679,12 @@ function App() {
 
   async function saveTournament(event) {
     event.preventDefault();
+    const draftError = getBountyCostError(draft) || getMysteryBountyTriggerError(draft) || getMysteryBountySettingsError(draft);
+    if (draftError) {
+      setStructureCreationError(draftError);
+      return;
+    }
+    setStructureCreationError("");
     const existingTournament = editingId
       ? tournaments.find((item) => item.id === editingId)
       : null;
@@ -768,6 +778,11 @@ function App() {
           };
         })
     : [];
+  const bounty = activeTournament ? getBountySummary({
+    ...activeTournament,
+    buyinCount: previewParticipantCount(activeEntryCountDrafts.buyinCount, activeTournament.buyins?.length ?? 0),
+    bountyCount: previewParticipantCount(activeEntryCountDrafts.bountyCount, activeTournament.bounties?.length ?? 0),
+  }) : { count: 0, prizePool: 0 };
   const totalEntries = entryRows.reduce(
     (total, entry) => total + Number(entry.count ?? 0),
     0,
@@ -901,6 +916,8 @@ function App() {
     timerSettings,
     setTimerSettingsError,
     updateTournamentTimer,
+    bountyNotification: activeTab === "Timer" ? tournamentState.mysteryBountyNotifications[0] : null,
+    onBountyNotificationComplete: tournamentState.dismissMysteryBountyNotification,
   });
   const {
     activeTimerMessage,
@@ -984,11 +1001,10 @@ function App() {
           : totalPrizePool <= 1_000
             ? 25
             : 50;
-  const payoutsMatchPrizePool =
-    Math.round(payoutTotal * 100) === Math.round(totalPrizePool * 100);
-    
   return (
     <main className="container">
+      <MysteryBountyDialog notifications={activeTab === "Timer" ? [] : tournamentState.mysteryBountyNotifications}
+        onDismiss={tournamentState.dismissMysteryBountyNotification} />
       <header className="app-heading">
         <img
           className="app-heading-logo"
@@ -1244,6 +1260,11 @@ function App() {
             {storageError}
           </p>
         )}
+        {mysteryBountyError && (
+          <p className={activeTab === "Timer" ? "timer-fullscreen-error" : "storage-error"} role="alert">
+            {mysteryBountyError}
+          </p>
+        )}
         {activeTab === "Timer" && timerSettingsError && (
           <p className="timer-fullscreen-error" role="alert">
             {timerSettingsError}
@@ -1359,6 +1380,7 @@ function App() {
             {activeTournament ? (
               activeTab === "Timer" ? (
                 <TimerPanel
+                  bountyNotification={tournamentState.mysteryBountyNotifications[0]}
                   activeTimerMessage={displayedTimerMessage}
                   activeTimerMessageIndex={activeTimerMessageIndex}
                   timerMessageCount={timerMessages.length}
@@ -1397,12 +1419,19 @@ function App() {
                     effectivePayoutPlaces,
                     entriesCollapsed,
                     entryRows,
+                    bounty,
+                    bountyTriggered: isMysteryBountyTriggered({
+                      tournament: activeTournament,
+                      elapsedMs: currentElapsedMs,
+                      startingPlayers,
+                      remainingPlayers,
+                      effectivePayoutPlaces,
+                    }),
                     payoutIncrement,
                     payoutPlaces,
                     payoutTotal,
                     payouts,
                     payoutsCollapsed,
-                    payoutsMatchPrizePool,
                     remainingPlayers,
                     setBustoutsCollapsed,
                     setEntriesCollapsed,

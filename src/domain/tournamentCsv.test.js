@@ -128,6 +128,31 @@ test("results summarize entry costs, contributions, and totals", () => {
   assert.equal(empty["Total Chips in Play"], "0");
 });
 
+test("bounty exports distinguish optional and mandatory contributions from the main pool", () => {
+  const tournament = {
+    buyins: [{ name: "One" }, { name: "Two" }],
+    bounties: [{ name: "Optional" }], buyinCost: 20,
+    bountiesEnabled: true, bountyCost: 5, mysteryBountyEnabled: true,
+    mysteryBountyTrigger: "players", mysteryBountyLevel: 4, mysteryBountyPlayers: 12,
+    mysteryBountyMin: 10, mysteryBountyMax: 100, mysteryBountySkew: 1.1,
+  };
+  const optional = createTournamentCsvExports(tournament);
+  assert.match(optional.structure, /"Bounty Cost","5"/);
+  assert.match(optional.structure, /"Mystery Bounty Trigger","players"/);
+  assert.match(optional.structure, /"Mystery Bounty Level","4"/);
+  assert.match(optional.structure, /"Mystery Bounty Players","12"/);
+  assert.match(optional.structure, /"Mystery Bounty Minimum","10"/);
+  assert.match(optional.structure, /"Mystery Bounty Maximum","100"/);
+  assert.match(optional.structure, /"Mystery Bounty Skew","1.1"/);
+  assert.match(optional.results, /"Bounty Prize Pool","5"/);
+  assert.match(optional.results, /"Total Prize Pool","40"/);
+  assert.match(optional.results, /"Bounty","1","Optional"/);
+  const mandatory = createTournamentCsvExports({ ...tournament, bountyMandatory: true });
+  assert.match(mandatory.results, /"Bounty Prize Pool","10"/);
+  assert.match(mandatory.results, /"Bounties","2"/);
+  assert.match(mandatory.results, /"Bounty","1","Optional"/);
+});
+
 test("CSV export filenames are safe for local filesystems", () => {
   assert.equal(
     sanitizeTournamentCsvFilename('Championship/Final: "A"'),

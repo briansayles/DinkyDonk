@@ -96,8 +96,19 @@ body {
   font-size: 0.8rem;
 }
 
-.network-viewer-audio .timer-volume-control {
-  margin-left: 0;
+.network-viewer-sound-controls {
+  display: flex;
+  width: 4rem;
+  flex: 0 0 4rem;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.network-viewer-sound-controls input {
+  width: 100%;
+  margin: 0;
+  padding: 0;
 }
 
 .network-viewer-share {
