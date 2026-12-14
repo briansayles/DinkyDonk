@@ -1499,6 +1499,42 @@
   border-radius: 0.5rem;
   color: #fff;
   padding: 0.2em 0.4em;
+  animation: timer-toast-in 0.4s ease-in both;
+}
+
+.timer-bounty-leaving .timer-message-text {
+  animation: timer-toast-out 0.4s ease-in both;
+}
+
+@keyframes timer-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes timer-toast-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  to {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timer-bounty-notification .timer-message-text,
+  .timer-bounty-leaving .timer-message-text {
+    animation: none;
+  }
 }
 
 .timer-bounty-no-clock .timer-message {

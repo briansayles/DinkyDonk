@@ -108,6 +108,8 @@ export default function NetworkApp() {
         )}
         {settings.timerSettingsAvailable && <SettingsPanel {...settings} activeTournamentId={activeTournamentId}
           previewCountdownWarning={timer.previewCountdownWarning} previewLevelAlarm={timer.previewLevelAlarm}
+          previewPayout={timer.previewPayout} previewMysteryBounty={timer.previewMysteryBounty}
+          previewTimerStart={timer.previewTimerStart} previewTimerPause={timer.previewTimerPause}
           invokeCommand={invokeCommand} />}
       </section>
       <section id="network-panel-about" className="tab-panel" role="tabpanel" aria-labelledby="network-tab-about" hidden={activeTab !== "About"}>

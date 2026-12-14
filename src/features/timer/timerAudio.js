@@ -8,7 +8,9 @@
  * <https://www.gnu.org/licenses/agpl-3.0.html> for details.
  */
 
-import { loadCustomAudio } from "./customAudio.js";
+import { loadBundledAudio, loadCustomAudio } from "./customAudio.js";
+import { isBundledSound } from "./bundledAudio.js";
+import { formatPayoutMessage } from "../tournaments/mysteryBountyMessage.js";
 
 const alarmPatterns = {
   "single-ding": [
@@ -85,6 +87,25 @@ export function unlockViewerAudio(audioContext, speechSynthesis, Utterance) {
     : Promise.resolve();
 }
 
+export function playPayoutAudio(audioContext, settings, notification, speak, onError) {
+  if (settings.volume <= 0) return;
+  const bounty = notification.kind === "bounty";
+  const sound = bounty ? settings.mysteryBountySound : settings.payoutSound;
+  const customAudio = bounty ? settings.mysteryBountyCustomAudio : settings.payoutCustomAudio;
+  const speechEnabled = bounty ? settings.mysteryBountySpeechEnabled : settings.payoutSpeechEnabled;
+  return playTimerAlarm(audioContext, settings.volume, sound, () => {
+    if (speechEnabled) speak(formatPayoutMessage(notification));
+  }, onError, customAudio);
+}
+
+export function getTimerControlEvent(previous, current) {
+  if (!previous || !current || previous.id !== current.id) return null;
+  if (!previous.running && current.running) return "start";
+  // Reset also stops the timer, but it changes the generation; a pause does not.
+  if (previous.running && !current.running && previous.generation === current.generation) return "pause";
+  return null;
+}
+
 export function playTimerAlarm(audioContext, volume, sound, onComplete, onError, customAudio) {
   if (sound === "off") {
     onComplete();
@@ -120,10 +141,10 @@ export function playTimerAlarm(audioContext, volume, sound, onComplete, onError,
     return;
   }
 
-  if (sound === "custom") {
+  if (sound === "custom" || isBundledSound(sound)) {
     return Promise.resolve().then(async () => {
-      if (!customAudio?.id) throw new Error("Choose a custom audio file in Settings.");
-      const bytes = await loadCustomAudio(customAudio.id);
+      if (sound === "custom" && !customAudio?.id) throw new Error("Choose a custom audio file in Settings.");
+      const bytes = sound === "custom" ? await loadCustomAudio(customAudio.id) : await loadBundledAudio(sound);
       const buffer = await audioContext.decodeAudioData(bytes.slice(0));
       const gain = audioContext.createGain();
       gain.gain.setValueAtTime(volume, audioContext.currentTime);
@@ -134,7 +155,7 @@ export function playTimerAlarm(audioContext, volume, sound, onComplete, onError,
       source.addEventListener("ended", onComplete, { once: true });
       source.start();
     }).catch((error) => {
-      console.error("Could not play custom timer audio.", error);
+      console.error("Could not play timer audio file.", error);
       onError?.(error);
       onComplete();
     });

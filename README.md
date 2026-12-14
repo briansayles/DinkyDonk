@@ -42,7 +42,7 @@
 
 - **Network app:** The desktop app shows its startup page with links and QR codes for opening `/app` in a browser on the local network. All tournament management, settings, and timer screens are browser-based; keep the desktop app running to host them. Opening the server address without a path redirects to `/app`. Settings changes affect all viewers; alarm tests play on the browser device. **Anyone who can reach the port can view and change global settings, see the host database path, and view, change, or delete tournaments and participant records. There is no password or encryption.** Use only on a trusted network and restrict access with firewall rules.
 
-- **Alarms and announcements:** Configure level-change and countdown-warning sounds, spoken announcements, volume, and speech speed. Either alarm can use an imported WAV or MP3 file (up to 5 MB); use the test buttons to check playback. The app copies imported files into the `audio` folder alongside its database, so back up that folder as well as the database. Network viewers can download selected audio and must enable sound individually; format support varies by browser. Imported files are accessible to network users on the trusted network.
+- **Alarms and announcements:** Configure level-change, countdown-warning, regular-payout, mystery-bounty, timer-start, and timer-pause sounds, optional speech for the first four, plus speech speed. Start and pause sounds are off by default and play on timers with sound enabled. Each sound can use an imported WAV or MP3 file (up to 5 MB); use the test buttons to check playback. Payout speech reads the displayed payout message after the sound. The app copies imported files into the `audio` folder alongside its database, so back up that folder as well as the database. Network viewers can download selected audio and must enable sound individually; format support varies by browser. Imported files are accessible to network users on the trusted network.
 
 - **Your Data is Private:** All settings and tournament data are stored in a SQLite database on your local machine, meaning:
   1. The program does not need an internet connection to run,
@@ -76,6 +76,8 @@
   1. Percent of players to be paid, and
   2. Paytable shape (flat, balanced or top heavy)
 Calculated payouts use the same rounding increments as mystery bounties, based on the average payout, with any remaining cents distributed to match the prize pool. When a paid finish is recorded, including the winner, the director shows a payout dialog and timers show a notification. Prize and bounty notifications are queued for ten seconds each; the winner's message remains until the timer is reset or restarted. If the paytable is allowed to be over-ridden, it can be edited in the tournament director via spinners for number to be paid and for each place's payout.
+
+To ship additional alarm sounds, place WAV or MP3 files in `public/audio` before building. Use lowercase `.wav` or `.mp3` extensions and filenames containing only letters, digits, hyphens, underscores, and periods (starting with a letter, digit, hyphen, or underscore). They appear automatically in all sound selectors. These bundled files are separate from user-uploaded custom audio.
 
 - **Bustouts Management** Use the bustouts spinner in the tournament director to record bustouts.
 

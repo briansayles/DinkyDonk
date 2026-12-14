@@ -8,7 +8,7 @@
  * <https://www.gnu.org/licenses/agpl-3.0.html> for details.
  */
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import TimerIcon from "./TimerIcon";
 import { formatPayoutMessage } from "../tournaments/mysteryBountyMessage";
 import {
@@ -290,6 +290,37 @@ function AnimatedBlindValue({ className, direction, value }) {
   );
 }
 
+export function GetDinkyDonkLink() {
+  return (
+    <a
+      className="timer-qr-link"
+      href="https://briansayles.github.io/DinkyDonk"
+      target="_blank"
+      rel="noreferrer"
+      title="Get DinkyDonk"
+    >
+      <img src="/DinkyDonk_QR_Code.png" alt="DinkyDonk GitHub QR code" />
+      <span className="timer-qr-caption">Get DinkyDonk for Free</span>
+    </a>
+  );
+}
+
+export function SupportDinkyDonkLink() {
+  return (
+    <a
+      className="timer-qr-link"
+      href="https://www.buymeacoffee.com/briansayles"
+      target="_blank"
+      rel="noreferrer"
+      aria-label="Support DinkyDonk on Buy Me a Coffee"
+      title="Buy the Developer a Coffee"
+    >
+      <img src="/qr-code.png" alt="Buy Me a Coffee QR code" />
+      <span className="timer-qr-caption">Buy the Developer a Coffee!</span>
+    </a>
+  );
+}
+
 export default function TimerPanel({
   activeTimerMessage,
   activeTimerMessageIndex,
@@ -297,6 +328,8 @@ export default function TimerPanel({
   children,
   currentLevel,
   headerActions,
+  headerShare,
+  hideQrLinks,
   hourProgress,
   minuteProgress,
   nextLevel,
@@ -388,7 +421,25 @@ export default function TimerPanel({
   const hasCurrentLevel = Boolean(currentLevel);
   const [currentBlindsGroupRef, currentBlindsValueRef] = useFitBlinds(currentBlindsText);
   const messageRef = useRef(null);
+  const [shownPayout, setShownPayout] = useState(payoutNotification);
+  const [payoutLeaving, setPayoutLeaving] = useState(false);
 
+  useEffect(() => {
+    if (payoutNotification) {
+      setShownPayout(payoutNotification);
+      setPayoutLeaving(false);
+      return undefined;
+    }
+    if (!shownPayout) return undefined;
+    setPayoutLeaving(true);
+    const timeout = setTimeout(() => {
+      setShownPayout(null);
+      setPayoutLeaving(false);
+    }, 450);
+    return () => clearTimeout(timeout);
+  }, [payoutNotification]);
+
+  const activePayout = payoutNotification ?? shownPayout;
   useLayoutEffect(() => {
     const container = messageRef.current;
     const text = container?.firstElementChild;
@@ -426,16 +477,16 @@ export default function TimerPanel({
     return () => {
       observer.disconnect();
     };
-  }, [hasCurrentLevel, activeTimerMessage, activeTimerMessageIndex, payoutNotification]);
+  }, [hasCurrentLevel, activeTimerMessage, activeTimerMessageIndex, activePayout]);
 
   const timerMessage = (
-    <div ref={messageRef} className={`timer-message${payoutNotification ? " timer-bounty-notification" : ""}`} aria-live="polite">
+    <div ref={messageRef} className={`timer-message${activePayout ? " timer-bounty-notification" : ""}${activePayout && payoutLeaving && !payoutNotification ? " timer-bounty-leaving" : ""}`} aria-live="polite">
       <span
-        key={payoutNotification ? "payout" : activeTimerMessageIndex}
-        className={`timer-message-text${payoutNotification || timerMessageCount === 1 ? " timer-message-text-static" : ""}`}
+        key={activePayout ? "payout" : activeTimerMessageIndex}
+        className={`timer-message-text${activePayout || timerMessageCount === 1 ? " timer-message-text-static" : ""}`}
       >
-        {payoutNotification
-          ? formatPayoutMessage(payoutNotification)
+        {activePayout
+          ? formatPayoutMessage(activePayout)
           : activeTimerMessage}
       </span>
     </div>
@@ -444,8 +495,9 @@ export default function TimerPanel({
   return (
     <div className={`timer-display${isPaused ? " timer-display-paused" : ""}`}>
       <div className={`timer-current-blinds-row${headerActions ? " timer-current-blinds-row-extra-actions" : ""}`}>
-        <div className="timer-current-blinds-logo-slot">
+        <div className={`timer-current-blinds-logo-slot${hideQrLinks ? " network-viewer-logo-slot" : ""}`}>
           <img src="/dinkydonk_logo_transparent_edges.png" alt="DinkyDonk" />
+          {hideQrLinks && <span className="timer-logo-tagline">FREE and OPEN SOURCE</span>}
         </div>
         <div
           ref={currentBlindsGroupRef}
@@ -485,40 +537,18 @@ export default function TimerPanel({
               name={timerIsFullscreen ? "exit-timer" : "fullscreen"}
             />
           </button>
+          {headerShare}
         </div>
       </div>
       <div className="timer-next-blinds-row">
-        <a
-          className="timer-qr-link"
-          href="https://briansayles.github.io/DinkyDonk"
-          target="_blank"
-          rel="noreferrer"
-          title="Get DinkyDonk"
-        >
-          <img src="/DinkyDonk_QR_Code.png" alt="DinkyDonk GitHub QR code" />
-          <span className="timer-qr-caption">
-            <br/>Get DinkyDonk.<br/>It's free and open source!
-          </span>
-        </a>
+        {hideQrLinks ? <div /> : <GetDinkyDonkLink />}
         {currentLevel ? (
           <NextBlinds
             direction={blindsDirection}
             value={nextBlindsText}
           />
         ) : <div />}
-        <a
-          className="timer-qr-link"
-          href="https://www.buymeacoffee.com/briansayles"
-          target="_blank"
-          rel="noreferrer"
-          aria-label="Support DinkyDonk on Buy Me a Coffee"
-          title="Buy the Developer a Coffee"
-        >
-          <img src="/qr-code.png" alt="Buy Me a Coffee QR code" />
-          <span className="timer-qr-caption">
-            <br/>Support DinkyDonk on<br/>Buy Me a Coffee!
-          </span>
-        </a>
+        {hideQrLinks ? <div /> : <SupportDinkyDonkLink />}
       </div>
       <div 
         ref={chipContainerRef}
@@ -601,7 +631,7 @@ export default function TimerPanel({
                 ? "This structure has no timed levels."
                 : "Tournament complete"}
             </p>
-            {payoutNotification && <div className="timer-bounty-no-clock">{timerMessage}</div>}
+            {activePayout && <div className="timer-bounty-no-clock">{timerMessage}</div>}
           </>
         )}
       </div>

@@ -12,7 +12,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { formatChipNumber, formatCurrency, isMysteryBountyTriggered, sortChips, sortLevels } from "../../domain/tournament";
 import { defaultTimerSettings, normalizeTimerSettings } from "../settings/timerSettings";
-import TimerPanel from "../timer/TimerPanel";
+import TimerPanel, { GetDinkyDonkLink, SupportDinkyDonkLink } from "../timer/TimerPanel";
 import TimerIcon from "../timer/TimerIcon";
 import { getDisplayedTimerMessage, getTimerMessages } from "../timer/timerMessages";
 import { useTimer } from "../timer/useTimer";
@@ -172,7 +172,7 @@ export default function NetworkViewer() {
   ) : (
     <a className="network-viewer-share" href={viewerUrl} aria-label={`Scan to open the timer at ${viewerUrl}`}>
       <QRCodeSVG value={viewerUrl} size={160} marginSize={4} aria-hidden="true" />
-      <span>Scan to view timer</span>
+      <span>Scan for Mobile Timer</span>
     </a>
   );
 
@@ -212,8 +212,9 @@ export default function NetworkViewer() {
                   title={!timer.viewerAudioEnabled ? "Enable sound" : volume > 0 ? "Mute sound" : "Unmute sound"}>
                   <TimerIcon name={!timer.viewerAudioEnabled || volume === 0 ? "muted" : "volume"} />
                 </button>
-                {timer.viewerAudioEnabled && <input
+                <input
                   type="range"
+                  disabled={!timer.viewerAudioEnabled}
                   min="0"
                   max="1"
                   step="0.01"
@@ -224,9 +225,10 @@ export default function NetworkViewer() {
                     setVolume(nextVolume);
                   }}
                   aria-label="Viewer volume"
-                />}
+                />
               </div>
             }
+            hideQrLinks
             hourProgress={timer.hourProgress}
             minuteProgress={timer.minuteProgress}
             nextLevel={timer.nextLevel}
@@ -240,7 +242,11 @@ export default function NetworkViewer() {
             totalDurationMs={timer.totalDurationMs}
           >
             <div className="timer-right-middle timer-entry-column network-viewer-summary">
-              {viewerShare}
+              <div className="network-viewer-qr-links">
+                <GetDinkyDonkLink />
+                {viewerShare}
+                <SupportDinkyDonkLink />
+              </div>
               <dl>
                 <dt>Chips in play</dt><dd>{formatChipNumber(summary.totalChipsInPlay)}</dd>
                 <dt>Starting players</dt><dd>{formatChipNumber(tournament.buyinCount)}</dd>

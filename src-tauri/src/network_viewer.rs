@@ -116,6 +116,16 @@ struct ViewerAudioSettings {
     countdown_warning_custom_audio: Option<custom_audio::CustomAudio>,
     countdown_warning_speech_enabled: bool,
     countdown_warning_announcement: String,
+    payout_sound: String,
+    payout_custom_audio: Option<custom_audio::CustomAudio>,
+    payout_speech_enabled: bool,
+    mystery_bounty_sound: String,
+    mystery_bounty_custom_audio: Option<custom_audio::CustomAudio>,
+    mystery_bounty_speech_enabled: bool,
+    timer_start_sound: String,
+    timer_start_custom_audio: Option<custom_audio::CustomAudio>,
+    timer_pause_sound: String,
+    timer_pause_custom_audio: Option<custom_audio::CustomAudio>,
 }
 
 #[derive(Serialize)]
@@ -202,6 +212,16 @@ fn viewer_response(data: AppData, now: f64, tournament_id: Option<&str>) -> View
             countdown_warning_custom_audio: settings.countdown_warning_custom_audio.clone(),
             countdown_warning_speech_enabled: settings.countdown_warning_speech_enabled,
             countdown_warning_announcement: settings.countdown_warning_announcement.clone(),
+            payout_sound: settings.payout_sound.clone(),
+            payout_custom_audio: settings.payout_custom_audio.clone(),
+            payout_speech_enabled: settings.payout_speech_enabled,
+            mystery_bounty_sound: settings.mystery_bounty_sound.clone(),
+            mystery_bounty_custom_audio: settings.mystery_bounty_custom_audio.clone(),
+            mystery_bounty_speech_enabled: settings.mystery_bounty_speech_enabled,
+            timer_start_sound: settings.timer_start_sound.clone(),
+            timer_start_custom_audio: settings.timer_start_custom_audio.clone(),
+            timer_pause_sound: settings.timer_pause_sound.clone(),
+            timer_pause_custom_audio: settings.timer_pause_custom_audio.clone(),
         });
     let tournament = viewer_snapshot(data, now, tournament_id);
     ViewerSnapshot {
@@ -358,6 +378,20 @@ struct AudioUpload {
     bytes: Vec<u8>,
 }
 
+fn valid_bundled_audio_filename(filename: &str) -> bool {
+    filename.bytes().next().is_some_and(|first|
+        first.is_ascii_alphanumeric() || matches!(first, b'_' | b'-'))
+        && (filename.ends_with(".wav") || filename.ends_with(".mp3"))
+        && filename.bytes().all(|byte|
+            byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b' '))
+}
+
+fn valid_alarm_sound(sound: &str) -> bool {
+    let sounds = ["single-ding", "double-ding", "triple-ding", "alarm-clock",
+        "hockey-horn", "train-whistle", "ship-horn", "off", "custom"];
+    sounds.contains(&sound) || sound.strip_prefix("bundled:").is_some_and(valid_bundled_audio_filename)
+}
+
 fn execute_app_settings(
     connection: &mut rusqlite::Connection,
     method: &Method,
@@ -372,12 +406,18 @@ fn execute_app_settings(
             let update: AppSettingsUpdate = serde_json::from_slice(body)
                 .map_err(|e| (400, format!("Invalid request: {e}")))?;
             let settings = &update.settings;
-            let sounds = ["single-ding", "double-ding", "triple-ding", "alarm-clock",
-                "hockey-horn", "train-whistle", "ship-horn", "off", "custom"];
-            if !sounds.contains(&settings.alarm_sound.as_str())
-                || !sounds.contains(&settings.countdown_warning_sound.as_str())
+            if !valid_alarm_sound(&settings.alarm_sound)
+                || !valid_alarm_sound(&settings.countdown_warning_sound)
+                || !valid_alarm_sound(&settings.payout_sound)
+                || !valid_alarm_sound(&settings.mystery_bounty_sound)
+                || !valid_alarm_sound(&settings.timer_start_sound)
+                || !valid_alarm_sound(&settings.timer_pause_sound)
+                || settings.timer_start_custom_audio.as_ref().is_some_and(|audio| !custom_audio::valid_id(&audio.id))
+                || settings.timer_pause_custom_audio.as_ref().is_some_and(|audio| !custom_audio::valid_id(&audio.id))
                 || settings.alarm_custom_audio.as_ref().is_some_and(|audio| !custom_audio::valid_id(&audio.id))
                 || settings.countdown_warning_custom_audio.as_ref().is_some_and(|audio| !custom_audio::valid_id(&audio.id))
+                || settings.payout_custom_audio.as_ref().is_some_and(|audio| !custom_audio::valid_id(&audio.id))
+                || settings.mystery_bounty_custom_audio.as_ref().is_some_and(|audio| !custom_audio::valid_id(&audio.id))
                 || !settings.volume.is_finite() || !(0.0..=1.0).contains(&settings.volume)
                 || !settings.announcement_speed.is_finite()
                 || !(0.5..=2.0).contains(&settings.announcement_speed)
@@ -825,7 +865,7 @@ fn handle_request(
                     }
                 },
             },
-            path => match viewer_asset(path).and_then(|(asset, content_type)| {
+            path => match viewer_asset(&decode_audio_path(path)).and_then(|(asset, content_type)| {
                 load_asset(asset).map(|body| response(200, content_type, body))
             }) {
                 Some(response) => response,
@@ -857,6 +897,34 @@ fn handle_audio_request(request: tiny_http::Request, app: &tauri::AppHandle, id:
     }
 }
 
+// Browsers percent-encode spaces in bundled audio filenames.
+fn decode_audio_path(path: &str) -> std::borrow::Cow<'_, str> {
+    if !path.starts_with("/audio/") || !path.contains('%') {
+        return path.into();
+    }
+    let bytes = path.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        let escaped = bytes
+            .get(index + 1..index + 3)
+            .filter(|_| bytes[index] == b'%')
+            .and_then(|hex| std::str::from_utf8(hex).ok())
+            .and_then(|hex| u8::from_str_radix(hex, 16).ok());
+        match escaped {
+            Some(byte) => {
+                decoded.push(byte);
+                index += 3;
+            }
+            None => {
+                decoded.push(bytes[index]);
+                index += 1;
+            }
+        }
+    }
+    String::from_utf8(decoded).map(Into::into).unwrap_or_else(|_| path.into())
+}
+
 fn viewer_asset(path: &str) -> Option<(&str, &'static str)> {
     match path {
         "/app" | "/app/" => Some(("app.html", "text/html; charset=utf-8")),
@@ -868,6 +936,12 @@ fn viewer_asset(path: &str) -> Option<(&str, &'static str)> {
             Some((&path[1..], if path.ends_with(".svg") { "image/svg+xml" } else { "image/png" }))
         }
         _ => {
+            if let Some(filename) = path.strip_prefix("/audio/") {
+                if !valid_bundled_audio_filename(filename) {
+                    return None;
+                }
+                return Some((&path[1..], if filename.ends_with(".wav") { "audio/wav" } else { "audio/mpeg" }));
+            }
             if let Some(tournament_path) = path.strip_prefix("/tournament/") {
                 let mut parts = tournament_path.split('/');
                 let id = parts.next()?;
@@ -1056,6 +1130,11 @@ mod tests {
         let mut connection = storage::open(std::path::Path::new(":memory:")).unwrap();
         let original = execute_app_settings(&mut connection, &Method::Get, &[]).unwrap();
         assert_eq!(original, b"null");
+        let legacy: crate::TimerSettings = serde_json::from_value(serde_json::json!({})).unwrap();
+        assert_eq!(legacy.payout_sound, "single-ding");
+        assert_eq!(legacy.mystery_bounty_sound, "single-ding");
+        assert_eq!((legacy.timer_start_sound.as_str(), legacy.timer_pause_sound.as_str()), ("off", "off"));
+        assert!(!legacy.payout_speech_enabled && !legacy.mystery_bounty_speech_enabled);
         let mut settings = serde_json::json!({
             "alarmSound": "triple-ding",
             "alarmCustomAudio": null,
@@ -1067,6 +1146,16 @@ mod tests {
             "countdownWarningCustomAudio": null,
             "countdownWarningSpeechEnabled": false,
             "countdownWarningAnnouncement": "{seconds} seconds remaining.",
+            "payoutSound": "custom",
+            "payoutCustomAudio": {"id": "0123456789abcdef0123456789abcdef.wav", "name": "prize.wav"},
+            "payoutSpeechEnabled": true,
+            "mysteryBountySound": "bundled:bounty.mp3",
+            "mysteryBountyCustomAudio": null,
+            "mysteryBountySpeechEnabled": false,
+            "timerStartSound": "bundled:start.wav",
+            "timerStartCustomAudio": null,
+            "timerPauseSound": "custom",
+            "timerPauseCustomAudio": {"id": "0123456789abcdef0123456789abcdef.mp3", "name": "pause.mp3"},
             "announcement": "The blinds are now {smallBlind} and {bigBlind}.",
             "showNetworkViewerQr": true
         });
@@ -1077,6 +1166,23 @@ mod tests {
         ).unwrap();
         assert_eq!(loaded, settings);
         assert_eq!(execute_app_settings(&mut connection, &Method::Post, &body).unwrap_err().0, 409);
+
+        let mut bundled = loaded.clone();
+        bundled["alarmSound"] = "bundled:default end of round.wav".into();
+        bundled["countdownWarningSound"] = "bundled:default end of round approaching.wav".into();
+        bundled["payoutSound"] = "bundled:default payout award.wav".into();
+        bundled["mysteryBountySound"] = "bundled:default mystery bounty award.wav".into();
+        bundled["timerStartSound"] = "bundled:default timer start.wav".into();
+        bundled["timerPauseSound"] = "bundled:default timer pause.wav".into();
+        let body = serde_json::to_vec(&serde_json::json!({ "expected": loaded, "settings": bundled })).unwrap();
+        execute_app_settings(&mut connection, &Method::Post, &body).unwrap();
+        let invalid = serde_json::json!({ "alarmSound": "bundled:../secret.wav" });
+        let mut invalid_settings = bundled.clone();
+        invalid_settings["alarmSound"] = invalid["alarmSound"].clone();
+        let body = serde_json::to_vec(&serde_json::json!({ "expected": bundled, "settings": invalid_settings })).unwrap();
+        assert_eq!(execute_app_settings(&mut connection, &Method::Post, &body).unwrap_err().0, 400);
+        let body = serde_json::to_vec(&serde_json::json!({ "expected": bundled, "settings": loaded })).unwrap();
+        execute_app_settings(&mut connection, &Method::Post, &body).unwrap();
 
         settings["volume"] = 2.0.into();
         let invalid = serde_json::to_vec(&serde_json::json!({ "expected": loaded, "settings": settings })).unwrap();
@@ -1101,6 +1207,33 @@ mod tests {
         invalid_settings["alarmCustomAudio"]["id"] = "../secret.wav".into();
         let invalid = serde_json::to_vec(&serde_json::json!({ "expected": saved, "settings": invalid_settings })).unwrap();
         assert_eq!(execute_app_settings(&mut connection, &Method::Post, &invalid).unwrap_err().0, 400);
+        for field in ["payoutSound", "mysteryBountySound", "timerStartSound", "timerPauseSound"] {
+            let mut invalid_settings = saved.clone();
+            invalid_settings[field] = "bundled:../secret.wav".into();
+            let invalid = serde_json::to_vec(&serde_json::json!({ "expected": saved, "settings": invalid_settings })).unwrap();
+            assert_eq!(execute_app_settings(&mut connection, &Method::Post, &invalid).unwrap_err().0, 400);
+        }
+        for field in ["payoutCustomAudio", "mysteryBountyCustomAudio", "timerStartCustomAudio", "timerPauseCustomAudio"] {
+            let mut invalid_settings = saved.clone();
+            invalid_settings[field] = serde_json::json!({"id": "../secret.wav", "name": "bad.wav"});
+            let invalid = serde_json::to_vec(&serde_json::json!({ "expected": saved, "settings": invalid_settings })).unwrap();
+            assert_eq!(execute_app_settings(&mut connection, &Method::Post, &invalid).unwrap_err().0, 400);
+        }
+    }
+
+    #[test]
+    fn bundled_audio_routes_accept_safe_wav_and_mp3_names_only() {
+        assert_eq!(viewer_asset("/audio/round-end.wav"), Some(("audio/round-end.wav", "audio/wav")));
+        assert_eq!(viewer_asset("/audio/warning.mp3"), Some(("audio/warning.mp3", "audio/mpeg")));
+        assert_eq!(
+            viewer_asset(&decode_audio_path("/audio/default%20end%20of%20round.wav")),
+            Some(("audio/default end of round.wav", "audio/wav")),
+        );
+        assert!(viewer_asset(&decode_audio_path("/audio/%2e%2e/secret.wav")).is_none());
+        assert!(viewer_asset(&decode_audio_path("/audio/..%2fsecret.wav")).is_none());
+        for path in ["/audio/../secret.wav", "/audio/.hidden.mp3", "/audio/file.js", "/audio/nested/file.wav"] {
+            assert!(viewer_asset(path).is_none());
+        }
     }
 
     #[test]
@@ -1761,6 +1894,18 @@ mod tests {
                 "countdownWarningCustomAudio": {
                     "id": "0123456789abcdef0123456789abcdef.mp3",
                     "name": "warning.mp3"
+                },
+                "payoutSound": "custom",
+                "payoutCustomAudio": {
+                    "id": "0123456789abcdef0123456789abcdef.wav", "name": "prize.wav"
+                },
+                "payoutSpeechEnabled": true,
+                "mysteryBountySound": "bundled:bounty.mp3",
+                "mysteryBountySpeechEnabled": true,
+                "timerStartSound": "bundled:start.wav",
+                "timerPauseSound": "custom",
+                "timerPauseCustomAudio": {
+                    "id": "0123456789abcdef0123456789abcdef.mp3", "name": "pause.mp3"
                 }
             }))
             .unwrap(),
@@ -1773,6 +1918,13 @@ mod tests {
         assert_eq!(audio["countdownWarningSeconds"], 30);
         assert_eq!(audio["countdownWarningSound"], "custom");
         assert_eq!(audio["countdownWarningCustomAudio"]["name"], "warning.mp3");
+        assert_eq!(audio["payoutSound"], "custom");
+        assert_eq!(audio["payoutCustomAudio"]["name"], "prize.wav");
+        assert_eq!(audio["payoutSpeechEnabled"], true);
+        assert_eq!(audio["mysteryBountySound"], "bundled:bounty.mp3");
+        assert_eq!(audio["mysteryBountySpeechEnabled"], true);
+        assert_eq!(audio["timerStartSound"], "bundled:start.wav");
+        assert_eq!(audio["timerPauseCustomAudio"]["name"], "pause.mp3");
         assert!(audio.get("volume").is_none());
     }
 

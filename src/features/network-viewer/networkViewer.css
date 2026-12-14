@@ -115,6 +115,11 @@ body {
   padding: 0;
 }
 
+.network-viewer-sound-controls input:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 .network-viewer-share {
   display: flex;
   width: min(14vh, 8rem);
@@ -135,6 +140,19 @@ body {
   height: auto;
 }
 
+.network-viewer .timer-current-blinds-actions {
+  flex-wrap: wrap;
+  align-content: flex-start;
+}
+
+.network-viewer .timer-current-blinds-actions .network-viewer-share,
+.network-viewer .timer-current-blinds-actions .network-viewer-share-warning {
+  width: auto;
+  max-width: min(11vh, 6.5rem);
+  flex: 0 0 100%;
+  margin: 0.25rem 0 0 auto;
+}
+
 .network-viewer-share-warning {
   width: min(14vh, 8rem);
   align-self: center;
@@ -142,6 +160,57 @@ body {
   margin: 0;
   font-size: 0.75rem;
   line-height: 1.2;
+  text-align: center;
+}
+
+.network-viewer-qr-links {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-around;
+  gap: 0.5rem;
+  margin-bottom: 1.2em;
+}
+
+.network-viewer-qr-links .network-viewer-share {
+  align-self: flex-start;
+}
+
+.network-viewer-qr-links .timer-qr-link,
+.network-viewer-qr-links .network-viewer-share {
+  width: auto;
+  min-width: 0;
+  flex: 0 1 auto;
+  align-items: center;
+  text-align: center;
+}
+
+.network-viewer-qr-links .timer-qr-caption,
+.network-viewer-qr-links .network-viewer-share span {
+  margin-top: 0.1rem;
+  max-width: 8rem;
+  font-size: clamp(0.75rem, 1.65vh, 0.975rem);
+}
+
+.network-viewer-qr-links .timer-qr-link img,
+.network-viewer-qr-links .network-viewer-share svg {
+  width: min(7.5vh, 4.375rem);
+}
+
+.network-viewer-logo-slot {
+  align-items: center;
+}
+
+.network-viewer-logo-slot img {
+  width: min(100cqw, calc(100cqh - 2.2rem));
+}
+
+.timer-logo-tagline {
+  width: 100%;
+  margin-top: 0.1rem;
+  font-size: clamp(0.5rem, 1.2vh, 0.7rem);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.15;
   text-align: center;
 }
 
@@ -235,6 +304,8 @@ body {
 
   .network-viewer-summary,
   .network-viewer .timer-left-chips,
+  .network-viewer .timer-current-blinds-actions .network-viewer-share,
+  .network-viewer .timer-current-blinds-actions .network-viewer-share-warning,
   .network-viewer-share-empty .network-viewer-share {
     display: none;
   }

@@ -8,17 +8,29 @@
  * <https://www.gnu.org/licenses/agpl-3.0.html> for details.
  */
 
+import { isBundledSound } from "../timer/bundledAudio.js";
+
 export const defaultTimerSettings = {
-  alarmSound: "triple-ding",
+  alarmSound: "bundled:default end of round.wav",
   alarmCustomAudio: null,
   volume: 0.5,
   spokenAnnouncementEnabled: true,
   announcementSpeed: 1,
   countdownWarningSeconds: 10,
-  countdownWarningSound: "single-ding",
+  countdownWarningSound: "bundled:default end of round approaching.wav",
   countdownWarningCustomAudio: null,
   countdownWarningSpeechEnabled: false,
   countdownWarningAnnouncement: "{seconds} seconds remaining.",
+  payoutSound: "bundled:default payout award.wav",
+  payoutCustomAudio: null,
+  payoutSpeechEnabled: false,
+  mysteryBountySound: "bundled:default mystery bounty award.wav",
+  mysteryBountyCustomAudio: null,
+  mysteryBountySpeechEnabled: false,
+  timerStartSound: "bundled:default timer start.wav",
+  timerStartCustomAudio: null,
+  timerPauseSound: "bundled:default timer pause.wav",
+  timerPauseCustomAudio: null,
   announcement:
     "The blinds are now {smallBlind} and {bigBlind}{antePhrase}.",
   showNetworkViewerQr: true,
@@ -42,11 +54,13 @@ function normalizeCustomAudio(value) {
     : null;
 }
 
+function normalizeSound(value, fallback) {
+  return alarmSoundOptions.includes(value) || isBundledSound(value) ? value : fallback;
+}
+
 export function normalizeTimerSettings(settings) {
   return {
-    alarmSound: alarmSoundOptions.includes(settings?.alarmSound)
-      ? settings.alarmSound
-      : defaultTimerSettings.alarmSound,
+    alarmSound: normalizeSound(settings?.alarmSound, defaultTimerSettings.alarmSound),
     alarmCustomAudio: normalizeCustomAudio(settings?.alarmCustomAudio),
     volume:
       typeof settings?.volume === "number" && Number.isFinite(settings.volume)
@@ -69,11 +83,7 @@ export function normalizeTimerSettings(settings) {
             Math.min(3_600, Math.floor(settings.countdownWarningSeconds)),
           )
         : defaultTimerSettings.countdownWarningSeconds,
-    countdownWarningSound: alarmSoundOptions.includes(
-      settings?.countdownWarningSound,
-    )
-      ? settings.countdownWarningSound
-      : defaultTimerSettings.countdownWarningSound,
+    countdownWarningSound: normalizeSound(settings?.countdownWarningSound, defaultTimerSettings.countdownWarningSound),
     countdownWarningCustomAudio: normalizeCustomAudio(settings?.countdownWarningCustomAudio),
     countdownWarningSpeechEnabled:
       typeof settings?.countdownWarningSpeechEnabled === "boolean"
@@ -83,6 +93,18 @@ export function normalizeTimerSettings(settings) {
       typeof settings?.countdownWarningAnnouncement === "string"
         ? settings.countdownWarningAnnouncement
         : defaultTimerSettings.countdownWarningAnnouncement,
+    payoutSound: normalizeSound(settings?.payoutSound, defaultTimerSettings.payoutSound),
+    payoutCustomAudio: normalizeCustomAudio(settings?.payoutCustomAudio),
+    payoutSpeechEnabled: typeof settings?.payoutSpeechEnabled === "boolean"
+      ? settings.payoutSpeechEnabled : defaultTimerSettings.payoutSpeechEnabled,
+    mysteryBountySound: normalizeSound(settings?.mysteryBountySound, defaultTimerSettings.mysteryBountySound),
+    mysteryBountyCustomAudio: normalizeCustomAudio(settings?.mysteryBountyCustomAudio),
+    mysteryBountySpeechEnabled: typeof settings?.mysteryBountySpeechEnabled === "boolean"
+      ? settings.mysteryBountySpeechEnabled : defaultTimerSettings.mysteryBountySpeechEnabled,
+    timerStartSound: normalizeSound(settings?.timerStartSound, defaultTimerSettings.timerStartSound),
+    timerStartCustomAudio: normalizeCustomAudio(settings?.timerStartCustomAudio),
+    timerPauseSound: normalizeSound(settings?.timerPauseSound, defaultTimerSettings.timerPauseSound),
+    timerPauseCustomAudio: normalizeCustomAudio(settings?.timerPauseCustomAudio),
     announcement:
       typeof settings?.announcement === "string"
         ? settings.announcement

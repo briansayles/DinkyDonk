@@ -12,6 +12,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getTournamentPageUrl } from "../network-viewer/viewerShare";
 import { importCustomAudio } from "../timer/customAudio";
+import { bundledSounds, isBundledSound } from "../timer/bundledAudio";
 
 function CustomAudioInput({ label, audio, onImported, onUploadingChange, invokeCommand }) {
   const [uploading, setUploading] = useState(false);
@@ -52,6 +53,63 @@ function CustomAudioInput({ label, audio, onImported, onUploadingChange, invokeC
       {error && <p className="storage-error" role="alert">{error}</p>}
     </div>
   );
+}
+
+function BundledSoundOptions({ selected }) {
+  const missing = isBundledSound(selected) && !bundledSounds.some((sound) => sound.value === selected);
+  return <>
+    {missing && <option value={selected}>Unavailable: {selected.slice("bundled:".length)}</option>}
+    {bundledSounds.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+  </>;
+}
+
+function SoundOptions({ selected, offLabel = "Off" }) {
+  return <>
+    <option value="single-ding">Single ding</option>
+    <option value="double-ding">Ding ding</option>
+    <option value="triple-ding">Ding ding ding</option>
+    <option value="alarm-clock">Alarm clock (beep beep beep)</option>
+    <option value="hockey-horn">Hockey goal horn</option>
+    <option value="train-whistle">Train whistle</option>
+    <option value="ship-horn">Ship horn</option>
+    <BundledSoundOptions selected={selected} />
+    <option value="custom">Custom audio</option>
+    <option value="off">{offLabel}</option>
+  </>;
+}
+
+function PayoutAudioSettings({ title, kind, soundField, audioField, speechField, timerSettings,
+  pendingCustom, uploading, selectSound, audioImported, setUploading, setTimerSettings,
+  invokeCommand, preview }) {
+  return <section className="settings-countdown-warning">
+    <h3>{title}</h3>
+    <label className="form-field">
+      {title} sound
+      <select className="settings-sound-select"
+        value={pendingCustom[kind] ? "custom" : timerSettings[soundField]}
+        disabled={uploading[kind]}
+        onChange={(event) => selectSound(event, kind, soundField, audioField)}>
+        <SoundOptions selected={timerSettings[soundField]} />
+      </select>
+    </label>
+    {(pendingCustom[kind] || timerSettings[soundField] === "custom") && <CustomAudioInput
+      label={`${title} audio`} audio={timerSettings[audioField]} invokeCommand={invokeCommand}
+      onImported={(audio) => audioImported(kind, soundField, audioField, audio)}
+      onUploadingChange={(busy) => setUploading((current) => ({ ...current, [kind]: busy }))}
+    />}
+    {speechField && <label className="settings-switch">
+      <span>Speak payout message</span>
+      <input type="checkbox" role="switch" aria-label={`Speak ${title.toLowerCase()} message`}
+        checked={timerSettings[speechField]}
+        onChange={(event) => setTimerSettings((current) => ({
+          ...current, [speechField]: event.target.checked,
+        }))} />
+      <span className="settings-switch-track" aria-hidden="true" />
+    </label>}
+    <button type="button" onClick={preview} disabled={pendingCustom[kind] || uploading[kind]}>
+      Test {title.toLowerCase()} sound{speechField && timerSettings[speechField] ? " and speech" : ""}
+    </button>
+  </section>;
 }
 
 function formatSettingsDirectory(directory) {
@@ -132,6 +190,10 @@ export default function SettingsPanel({
   settingsReloading,
   previewCountdownWarning,
   previewLevelAlarm,
+  previewPayout,
+  previewMysteryBounty,
+  previewTimerStart,
+  previewTimerPause,
   setTimerSettings,
   timerSettings,
   timerSettingsError,
@@ -225,15 +287,7 @@ export default function SettingsPanel({
           disabled={uploading.level}
           onChange={(event) => selectSound(event, "level", "alarmSound", "alarmCustomAudio")}
         >
-          <option value="single-ding">Single ding</option>
-          <option value="double-ding">Ding ding</option>
-          <option value="triple-ding">Ding ding ding</option>
-          <option value="alarm-clock">Alarm clock (beep beep beep)</option>
-          <option value="hockey-horn">Hockey goal horn</option>
-          <option value="train-whistle">Train whistle</option>
-          <option value="ship-horn">Ship horn</option>
-          <option value="custom">Custom audio</option>
-          <option value="off">Off (announcement only)</option>
+          <SoundOptions selected={timerSettings.alarmSound} offLabel="Off (announcement only)" />
         </select>
       </label>
       {(pendingCustom.level || timerSettings.alarmSound === "custom") && <CustomAudioInput
@@ -314,15 +368,7 @@ export default function SettingsPanel({
             disabled={uploading.warning}
             onChange={(event) => selectSound(event, "warning", "countdownWarningSound", "countdownWarningCustomAudio")}
           >
-            <option value="single-ding">Single ding</option>
-            <option value="double-ding">Ding ding</option>
-            <option value="triple-ding">Ding ding ding</option>
-            <option value="alarm-clock">Alarm clock (beep beep beep)</option>
-            <option value="hockey-horn">Hockey goal horn</option>
-            <option value="train-whistle">Train whistle</option>
-            <option value="ship-horn">Ship horn</option>
-            <option value="custom">Custom audio</option>
-            <option value="off">Off</option>
+            <SoundOptions selected={timerSettings.countdownWarningSound} />
           </select>
         </label>
         {(pendingCustom.warning || timerSettings.countdownWarningSound === "custom") && <CustomAudioInput
@@ -369,6 +415,26 @@ export default function SettingsPanel({
             " and announcement"}{" "}
         </button>
       </div>
+      <PayoutAudioSettings title="Payout" kind="payout" soundField="payoutSound"
+        audioField="payoutCustomAudio" speechField="payoutSpeechEnabled"
+        timerSettings={timerSettings} pendingCustom={pendingCustom} uploading={uploading}
+        selectSound={selectSound} audioImported={audioImported} setUploading={setUploading}
+        setTimerSettings={setTimerSettings} invokeCommand={invokeCommand} preview={previewPayout} />
+      <PayoutAudioSettings title="Mystery bounty" kind="bounty" soundField="mysteryBountySound"
+        audioField="mysteryBountyCustomAudio" speechField="mysteryBountySpeechEnabled"
+        timerSettings={timerSettings} pendingCustom={pendingCustom} uploading={uploading}
+        selectSound={selectSound} audioImported={audioImported} setUploading={setUploading}
+        setTimerSettings={setTimerSettings} invokeCommand={invokeCommand} preview={previewMysteryBounty} />
+              <PayoutAudioSettings title="Timer start" kind="start" soundField="timerStartSound"
+                audioField="timerStartCustomAudio"
+                timerSettings={timerSettings} pendingCustom={pendingCustom} uploading={uploading}
+                selectSound={selectSound} audioImported={audioImported} setUploading={setUploading}
+                setTimerSettings={setTimerSettings} invokeCommand={invokeCommand} preview={previewTimerStart} />
+              <PayoutAudioSettings title="Timer pause" kind="pause" soundField="timerPauseSound"
+                audioField="timerPauseCustomAudio"
+                timerSettings={timerSettings} pendingCustom={pendingCustom} uploading={uploading}
+                selectSound={selectSound} audioImported={audioImported} setUploading={setUploading}
+                setTimerSettings={setTimerSettings} invokeCommand={invokeCommand} preview={previewTimerPause} />
         </div>
       </section>
     </div>

@@ -459,12 +459,40 @@ struct TimerSettings {
     countdown_warning_speech_enabled: bool,
     #[serde(default = "default_countdown_warning_announcement")]
     countdown_warning_announcement: String,
+    #[serde(default = "default_payout_sound")]
+    payout_sound: String,
+    #[serde(default)]
+    payout_custom_audio: Option<custom_audio::CustomAudio>,
+    #[serde(default)]
+    payout_speech_enabled: bool,
+    #[serde(default = "default_payout_sound")]
+    mystery_bounty_sound: String,
+    #[serde(default)]
+    mystery_bounty_custom_audio: Option<custom_audio::CustomAudio>,
+    #[serde(default)]
+    mystery_bounty_speech_enabled: bool,
+    #[serde(default = "default_timer_control_sound")]
+    timer_start_sound: String,
+    #[serde(default)]
+    timer_start_custom_audio: Option<custom_audio::CustomAudio>,
+    #[serde(default = "default_timer_control_sound")]
+    timer_pause_sound: String,
+    #[serde(default)]
+    timer_pause_custom_audio: Option<custom_audio::CustomAudio>,
     #[serde(default = "default_show_network_viewer_qr")]
     show_network_viewer_qr: bool,
 }
 
 fn default_alarm_sound() -> String {
     "Hockey goal horn".to_string()
+}
+
+fn default_payout_sound() -> String {
+    "single-ding".to_string()
+}
+
+fn default_timer_control_sound() -> String {
+    "off".to_string()
 }
 
 fn default_volume() -> f64 {
@@ -771,6 +799,16 @@ mod tests {
                 countdown_warning_custom_audio: None,
                 countdown_warning_speech_enabled: false,
                 countdown_warning_announcement: "{seconds} seconds remaining.".to_string(),
+                payout_sound: "single-ding".to_string(),
+                payout_custom_audio: None,
+                payout_speech_enabled: false,
+                mystery_bounty_sound: "single-ding".to_string(),
+                mystery_bounty_custom_audio: None,
+                mystery_bounty_speech_enabled: false,
+                timer_start_sound: "off".to_string(),
+                timer_start_custom_audio: None,
+                timer_pause_sound: "off".to_string(),
+                timer_pause_custom_audio: None,
                 show_network_viewer_qr: false,
             }),
         };

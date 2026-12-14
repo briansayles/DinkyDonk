@@ -426,6 +426,16 @@ mod tests {
             countdown_warning_custom_audio: None,
             countdown_warning_speech_enabled: false,
             countdown_warning_announcement: "{seconds} seconds remaining.".to_string(),
+            payout_sound: "single-ding".to_string(),
+            payout_custom_audio: None,
+            payout_speech_enabled: false,
+            mystery_bounty_sound: "single-ding".to_string(),
+            mystery_bounty_custom_audio: None,
+            mystery_bounty_speech_enabled: false,
+            timer_start_sound: "off".to_string(),
+            timer_start_custom_audio: None,
+            timer_pause_sound: "off".to_string(),
+            timer_pause_custom_audio: None,
             show_network_viewer_qr: true,
         }
     }

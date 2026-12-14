@@ -16,7 +16,7 @@ import {
   getCurrentOrLastLevel,
   getLevelDurationMs,
 } from "../../domain/tournament";
-import { playTimerAlarm, unlockViewerAudio } from "./timerAudio";
+import { getTimerControlEvent, playPayoutAudio, playTimerAlarm, unlockViewerAudio } from "./timerAudio";
 
 export const TIMER_UPDATE_INTERVAL_MS = 250;
 const MAX_TIMER_CHIPS = 4;
@@ -51,6 +51,10 @@ export function useTimer({
   const previousWarningLevelRef = useRef(null);
   const completedPayoutRef = useRef(onPayoutNotificationComplete);
   const soundedPayoutRef = useRef(null);
+  const payoutNotificationRef = useRef(payoutNotification);
+  const viewerAudioEnabledRef = useRef(viewerAudioEnabled);
+  payoutNotificationRef.current = payoutNotification;
+  viewerAudioEnabledRef.current = viewerAudioEnabled;
   completedPayoutRef.current = onPayoutNotificationComplete;
 
   useEffect(() => {
@@ -60,14 +64,15 @@ export function useTimer({
       const volume = timerSettingsRef.current.volume;
       if ((!readOnly || viewerAudioEnabled) && volume > 0) {
         if (!readOnly && !audioContextRef.current) prepareTimerAudio();
-        playTimerAlarm(audioContextRef.current, volume, "single-ding", () => {}, () => {
-          if (readOnly) {
-            setViewerAudioEnabled(false);
-            setViewerAudioError("Sound was interrupted. Tap Enable sound to try again.");
-          } else {
-            setTimerSettingsError("The payout notification sound could not be played.");
-          }
-        });
+        playPayoutAudio(
+          audioContextRef.current, timerSettingsRef.current, payoutNotification,
+          (message) => {
+            if (payoutNotificationRef.current !== payoutNotification ||
+                (readOnly && !viewerAudioEnabledRef.current) || timerSettingsRef.current.volume <= 0) return;
+            speakPayoutMessage(message);
+          },
+          reportPayoutAudioError,
+        );
       }
     }
     if (payoutNotification.kind === "prize" && payoutNotification.place === 1) return undefined;
@@ -77,6 +82,28 @@ export function useTimer({
 
   const elapsedMs = activeTournament?.timerElapsedMs ?? 0;
   const timerIsRunning = activeTournament?.timerIsRunning ?? false;
+  const timerGeneration = activeTournament?.timerGeneration ?? 0;
+  const previousControlStateRef = useRef(null);
+
+  useEffect(() => {
+    const current = activeTournament
+      ? { id: activeTournament.id, running: timerIsRunning, generation: timerGeneration }
+      : null;
+    const event = getTimerControlEvent(previousControlStateRef.current, current);
+    previousControlStateRef.current = current;
+    if (!event) return;
+    const settings = timerSettingsRef.current;
+    if ((readOnly && !viewerAudioEnabledRef.current) || settings.volume <= 0) return;
+    const sound = event === "start" ? settings.timerStartSound : settings.timerPauseSound;
+    if (sound === "off") return;
+    if (!readOnly && !audioContextRef.current) prepareTimerAudio();
+    playLevelAlarm(
+      null,
+      sound,
+      () => {},
+      event === "start" ? settings.timerStartCustomAudio : settings.timerPauseCustomAudio,
+    );
+  }, [activeTournament?.id, timerIsRunning, timerGeneration]);
   const startedAt = timerIsRunning
     ? (activeTournament?.timerStartedAt ?? null)
     : null;
@@ -397,6 +424,47 @@ export function useTimer({
     }
   }
 
+  function reportPayoutAudioError(error) {
+    console.error("Could not play payout notification audio.", error);
+    const message = error?.message || "The payout notification sound could not be played.";
+    if (readOnly) setViewerAudioError(message);
+    else setTimerSettingsError(message);
+  }
+
+  function speakPayoutMessage(message) {
+    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+      reportPayoutAudioError(new Error("Speech synthesis is not available in this browser."));
+      return;
+    }
+    try {
+      const utterance = new window.SpeechSynthesisUtterance(message);
+      utterance.volume = timerSettingsRef.current.volume;
+      utterance.rate = timerSettingsRef.current.announcementSpeed;
+      utterance.onerror = (event) => reportPayoutAudioError(
+        new Error(`Could not speak payout notification: ${event.error || "unknown error"}.`),
+      );
+      window.speechSynthesis.speak(utterance);
+    } catch (error) {
+      reportPayoutAudioError(error);
+    }
+  }
+
+  function previewPayoutAudio(kind) {
+    if (!audioContextRef.current) prepareTimerAudio();
+    playPayoutAudio(
+      audioContextRef.current, timerSettingsRef.current, { kind, place: 2, amount: 100 },
+      speakPayoutMessage, reportPayoutAudioError,
+    );
+  }
+
+  function previewPayout() {
+    previewPayoutAudio("prize");
+  }
+
+  function previewMysteryBounty() {
+    previewPayoutAudio("bounty");
+  }
+
   async function enableViewerAudio() {
     setViewerAudioError("");
     try {
@@ -508,6 +576,8 @@ export function useTimer({
           const message = `Custom alarm could not be played${error?.message ? `: ${error.message}` : "."}`;
           if (readOnly) setViewerAudioError(message);
           else setTimerSettingsError(message);
+        } else if (readOnly && error) {
+          setViewerAudioError(`Alarm audio could not be played${error.message ? `: ${error.message}` : "."}`);
         } else if (readOnly) {
           setViewerAudioEnabled(false);
           setViewerAudioError("Sound was interrupted. Tap Enable sound to try again.");
@@ -550,6 +620,21 @@ export function useTimer({
         display: "The alarm preview could not be played.",
       },
     );
+  }
+
+  function previewTimerControl(sound, customAudio, name) {
+    return previewAlarm(sound, customAudio, () => {}, {
+      log: `Could not start timer ${name} preview.`,
+      display: `The timer ${name} sound preview could not be played.`,
+    });
+  }
+
+  function previewTimerStart() {
+    return previewTimerControl(timerSettings.timerStartSound, timerSettings.timerStartCustomAudio, "start");
+  }
+
+  function previewTimerPause() {
+    return previewTimerControl(timerSettings.timerPauseSound, timerSettings.timerPauseCustomAudio, "pause");
   }
 
   function previewCountdownWarning() {
@@ -768,6 +853,10 @@ export function useTimer({
     nextLevel,
     previewCountdownWarning,
     previewLevelAlarm,
+    previewPayout,
+    previewMysteryBounty,
+    previewTimerStart,
+    previewTimerPause,
     progressColor,
     resetTimer,
     restartCurrentLevel,

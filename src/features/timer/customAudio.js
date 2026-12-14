@@ -4,9 +4,23 @@
  */
 
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { bundledAudioUrl } from "./bundledAudio.js";
 
 export const MAX_CUSTOM_AUDIO_BYTES = 5 * 1024 * 1024;
 const audioData = new Map();
+
+export function loadBundledAudio(sound) {
+  const url = bundledAudioUrl(sound);
+  if (!audioData.has(url)) {
+    const loading = fetch(url).then((response) => {
+      if (!response.ok) throw new Error(`Could not load bundled audio: ${response.status}`);
+      return response.arrayBuffer();
+    });
+    audioData.set(url, loading);
+    loading.catch(() => audioData.delete(url));
+  }
+  return audioData.get(url);
+}
 
 export function loadCustomAudio(id) {
   if (!audioData.has(id)) {
