@@ -233,6 +233,8 @@ export default function TournamentEditor({
                         disabled={saving || !draft.bountiesEnabled}
                         onChange={(event) => setDraft((current) => ({
                           ...current, mysteryBountyEnabled: event.target.checked,
+                          mysteryBountySkew: event.target.checked && Number(current.mysteryBountySkew) === 0
+                            && current.mysteryBountySkew !== "" ? "0.1" : current.mysteryBountySkew,
                         }))}
                       />
                     </label>
@@ -303,7 +305,7 @@ export default function TournamentEditor({
                         <label className="form-field">
                           Skew
                           <input
-                            type="number" min="0" max="4" step="0.1" required
+                            type="number" min="0.1" max="4" step="0.1" required
                             value={draft.mysteryBountySkew}
                             disabled={saving || !draft.bountiesEnabled}
                             onChange={(event) => setDraft((current) => ({

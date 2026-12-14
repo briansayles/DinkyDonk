@@ -9,7 +9,7 @@
  */
 
 import { useEffect, useRef } from "react";
-import { formatCurrency } from "../../domain/tournament";
+import { formatMysteryBountyMessage } from "./mysteryBountyMessage";
 import "./mysteryBountyDialog.css";
 
 export default function MysteryBountyDialog({ notifications, onDismiss }) {
@@ -33,8 +33,7 @@ export default function MysteryBountyDialog({ notifications, onDismiss }) {
   >
     {notification && <>
       <h2 id="mystery-bounty-heading">Mystery bounty</h2>
-      <p>{notification.tournamentName}: place {notification.place.toLocaleString()} knockout</p>
-      <p className="mystery-bounty-amount">{formatCurrency(notification.amount)}</p>
+      <p className="mystery-bounty-amount">{formatMysteryBountyMessage(notification)}</p>
       <button type="button" onClick={onDismiss} autoFocus>
         {notifications.length > 1 ? "Next" : "OK"}
       </button>

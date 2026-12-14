@@ -67,13 +67,14 @@ test("bounty pool is separate from main payouts and chips in all modes", () => {
   assert.equal(getViewerSummary({ ...tournament, bountiesEnabled: false }).bountyPrizePool, 0);
 });
 
-test("mystery bounty generation uses the remaining places except the winner", () => {
+test("mystery bounty generation uses the remaining places except the winner", (t) => {
+  t.mock.method(Math, "random", () => 0.5);
   const tournament = {
     name: "Example", buyins: Array.from({ length: 6 }, () => ({})),
     rebuys: [], addons: [], bounties: [], bustouts: [{}, {}],
     bountiesEnabled: true, bountyMandatory: true, bountyCost: 5,
     mysteryBountyEnabled: true, mysteryBountyTrigger: "players", mysteryBountyPlayers: 4,
-    mysteryBountyMin: 0, mysteryBountyMax: 20, mysteryBountySkew: 0,
+    mysteryBountyMin: 0, mysteryBountyMax: 20, mysteryBountySkew: 0.1,
     mysteryBountyPayouts: null, buyinCost: 20, startingChipstack: 1000,
     otherPrizePool: 0, otherChipstack: 0, percentPaid: 50, payoutModel: "Standard",
     allowPayoutOverride: false, payoutPlaces: 0, payouts: [], levels: [{ duration: 1 }],
@@ -117,13 +118,14 @@ test("mystery bounty notifications match newly saved knockouts to their places",
   assert.deepEqual(getNewMysteryBountyPayouts(previous, { ...knockout, mysteryBountyEnabled: false }), []);
 });
 
-test("a previously reached trigger generates before a new knockout", () => {
+test("a previously reached trigger generates before a new knockout", (t) => {
+  t.mock.method(Math, "random", () => 0.5);
   const previous = {
     name: "Example", buyins: Array.from({ length: 6 }, () => ({})),
     rebuys: [], addons: [], bounties: [], bustouts: [{ place: 5 }, { place: 6 }],
     bountiesEnabled: true, bountyMandatory: true, bountyCost: 5,
     mysteryBountyEnabled: true, mysteryBountyTrigger: "level", mysteryBountyLevel: 1,
-    mysteryBountyMin: 0, mysteryBountyMax: 20, mysteryBountySkew: 0,
+    mysteryBountyMin: 0, mysteryBountyMax: 20, mysteryBountySkew: 0.1,
     mysteryBountyPayouts: null, buyinCost: 20, startingChipstack: 1000,
     otherPrizePool: 0, otherChipstack: 0, percentPaid: 50, payoutModel: "Standard",
     allowPayoutOverride: false, payoutPlaces: 0, payouts: [], levels: [{ duration: 1 }],

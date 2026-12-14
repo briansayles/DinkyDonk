@@ -326,23 +326,18 @@ function roundAndBalancePayouts(rawPayouts, totalPrizePool) {
     return null;
   }
 
-  const minimumPayout = Math.min(...positivePayouts);
-  const roundTo = lookupPayoutRoundTo(minimumPayout);
-  if (!Number.isFinite(roundTo) || roundTo <= 0) {
+  const totalCents = Math.round(totalPrizePool * 100);
+  if (!Number.isSafeInteger(totalCents)) {
     return null;
   }
-
-  const roundedPayouts = rawPayouts.map((payout) =>
-    payout > 0 ? Math.round(payout / roundTo) * roundTo : 0,
-  );
-  const calculatedTotal = roundedPayouts.reduce(
-    (total, payout) => total + payout,
+  const averageCents = totalPrizePool * 100 / rawPayouts.length;
+  return aestheticallyRound(
+    rawPayouts.map((payout) => payout * 100),
+    totalCents,
     0,
-  );
-  const difference = totalPrizePool - calculatedTotal;
-  roundedPayouts[0] += difference;
-
-  return roundedPayouts;
+    totalCents,
+    averageCents,
+  ).map((payout) => payout / 100);
 }
 
 export function calculateDefaultPayouts({
@@ -908,13 +903,6 @@ export function generateMysteryBounties(
     const minCents = Math.round(minBounty * 100);
     const maxCents = Math.round(maxBounty * 100);
 
-    if (![totalPoolCents, minCents, maxCents].every(Number.isSafeInteger) ||
-        totalPoolCents < 0 || minCents < 0 || maxCents < minCents ||
-        !Number.isSafeInteger(numPlayers) || numPlayers < 1 ||
-        !Number.isFinite(skew)) {
-        throw new Error("Invalid mystery bounty pool, limits, player count, or skew.");
-    }
-
     if (totalPoolCents < numPlayers * minCents) {
         throw new Error("Pool too small.");
     }
@@ -923,17 +911,17 @@ export function generateMysteryBounties(
         throw new Error("Pool too large.");
     }
 
-    if (skew < 0) {
-        throw new Error("skew must be non-negative");
+    if (skew <= 0) {
+        throw new Error("Skew must be > 0.");
     }
 
-    // ----------------------------------------
-    // Generate Dirichlet-style weights
-    // ----------------------------------------
+    // -----------------------------
+    // Generate exponential weights
+    // -----------------------------
 
     const weights = Array.from(
         { length: numPlayers },
-        () => Math.pow(-Math.log(Math.max(Number.MIN_VALUE, Math.random())), skew)
+        () => Math.pow(-Math.log(Math.random()), skew)
     );
 
     const weightSum =
@@ -947,24 +935,32 @@ export function generateMysteryBounties(
         w =>
             minCents +
             availablePool *
-                (weightSum > 0 ? w / weightSum : 1 / numPlayers)
+                (w / weightSum)
     );
 
-    // ----------------------------------------
+    // -----------------------------
     // Project onto bounded simplex
-    // ----------------------------------------
+    // -----------------------------
 
-    const projected =
-        projectBoundedSimplex(
-            ideal,
-            totalPoolCents,
-            minCents,
-            maxCents
-        );
-
-    return projected.map(
-        cents => cents / 100
+    let payouts = projectBoundedSimplex(
+        ideal,
+        totalPoolCents,
+        minCents,
+        maxCents
     );
+
+    // -----------------------------
+    // Apply cosmetic rounding
+    // -----------------------------
+
+    payouts = aestheticallyRound(
+        payouts,
+        totalPoolCents,
+        minCents,
+        maxCents
+    );
+
+    return payouts.map(c => c / 100);
 }
 
 function projectBoundedSimplex(
@@ -973,15 +969,12 @@ function projectBoundedSimplex(
     lower,
     upper
 ) {
-    const n = values.length;
-
     const x = [...values];
+    const n = x.length;
 
     while (true) {
-        let fixedSum = 0;
-        let freeCount = 0;
-
         const free = [];
+        let fixedSum = 0;
 
         for (let i = 0; i < n; i++) {
             if (x[i] <= lower) {
@@ -992,40 +985,39 @@ function projectBoundedSimplex(
                 fixedSum += upper;
             } else {
                 free.push(i);
-                freeCount++;
             }
         }
 
-        if (freeCount === 0) {
+        if (free.length === 0) {
             break;
         }
 
         const freeSum =
             free.reduce(
-                (sum, i) => sum + x[i],
+                (s, i) => s + x[i],
                 0
             );
 
-        const adjustment =
+        const shift =
             (target -
                 fixedSum -
                 freeSum) /
-            freeCount;
+            free.length;
 
         let changed = false;
 
         for (const i of free) {
-            const newValue =
-                x[i] + adjustment;
+            const candidate =
+                x[i] + shift;
 
-            if (newValue < lower) {
+            if (candidate < lower) {
                 x[i] = lower;
                 changed = true;
-            } else if (newValue > upper) {
+            } else if (candidate > upper) {
                 x[i] = upper;
                 changed = true;
             } else {
-                x[i] = newValue;
+                x[i] = candidate;
             }
         }
 
@@ -1034,11 +1026,7 @@ function projectBoundedSimplex(
         }
     }
 
-    // ----------------------------------------
-    // Convert to exact integer cents
-    // using largest remainder method
-    // ----------------------------------------
-
+    // Largest remainder conversion
     const floors =
         x.map(v => Math.floor(v));
 
@@ -1071,4 +1059,172 @@ function projectBoundedSimplex(
     }
 
     return floors;
+}
+
+/**
+ * Nice-looking increments based on
+ * powers of ten and 2.5× powers of ten:
+ *
+ * $0.01
+ * $0.05
+ * $0.25
+ * $1
+ * $5
+ * $25
+ * $100
+ * $500
+ * ...
+ */
+function getRoundingIncrement(
+    amountCents
+) {
+    if (amountCents < 100) {
+        return 1;
+    }
+
+    const dollars =
+        amountCents / 100;
+
+    const power =
+        Math.floor(
+            Math.log10(dollars)
+        );
+
+    const magnitude =
+        Math.pow(10, power);
+
+    const normalized =
+        dollars / magnitude;
+
+    let incrementDollars;
+
+    if (normalized < 2.5) {
+        incrementDollars =
+            magnitude / 2;
+    } else if (normalized < 7.5) {
+        incrementDollars =
+            magnitude;
+    } else {
+        incrementDollars =
+            2.5 * magnitude;
+    }
+
+    return Math.max(
+        1,
+        Math.round(
+            incrementDollars * 100
+        )
+    );
+}
+
+function aestheticallyRound(
+    payouts,
+    target,
+    minCents,
+    maxCents,
+    roundingBaseCents = minCents
+) {
+    const increment =
+        getTournamentIncrement(roundingBaseCents);
+
+    // Round DOWN first
+    const rounded = payouts.map(v => {
+        let r =
+            Math.floor(v / increment) *
+            increment;
+
+        r = Math.max(minCents, r);
+        r = Math.min(maxCents, r);
+
+        return r;
+    });
+
+    let diff =
+        target -
+        rounded.reduce((a, b) => a + b, 0);
+
+    // Add back increments until total matches
+    while (diff >= increment) {
+        let changed = false;
+
+        const order =
+            [...rounded.keys()].sort(
+                (a, b) =>
+                    rounded[b] - rounded[a]
+            );
+
+        for (const i of order) {
+            if (
+                rounded[i] + increment <=
+                maxCents
+            ) {
+                rounded[i] += increment;
+                diff -= increment;
+                changed = true;
+
+                if (diff < increment) {
+                    break;
+                }
+            }
+        }
+
+        if (!changed) {
+            break;
+        }
+    }
+
+    // Exact penny reconciliation
+    if (diff > 0) {
+        const order =
+            [...rounded.keys()].sort(
+                (a, b) =>
+                    rounded[b] - rounded[a]
+            );
+
+        let idx = 0;
+
+        while (diff > 0) {
+            const i =
+                order[
+                    idx % order.length
+                ];
+
+            if (rounded[i] < maxCents) {
+                rounded[i]++;
+                diff--;
+            }
+
+            idx++;
+        }
+    }
+
+    return rounded;
+}
+
+
+function getTournamentIncrement(amountCents) {
+    const target = amountCents * 0.20;
+
+    const niceValues = [
+        1,       // $0.01
+        5,       // $0.05
+        10,      // $0.10
+        25,      // $0.25
+        50,      // $0.50
+        100,     // $1
+        500,     // $5
+        1000,    // $10
+        2500,    // $25
+        5000,    // $50
+        10000,   // $100
+        25000,   // $250
+        50000    // $500
+    ];
+
+    return niceValues.reduce((best, current) =>
+        Math.abs(current - target) <
+        Math.abs(best - target)
+            ? current
+            : best
+    );
 }

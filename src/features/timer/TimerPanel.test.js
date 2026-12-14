@@ -25,6 +25,7 @@ test("optional timer header actions precede fullscreen without affecting other t
   });
   try {
     const { default: TimerPanel } = await server.ssrLoadModule("/src/features/timer/TimerPanel.jsx");
+    const { default: MysteryBountyDialog } = await server.ssrLoadModule("/src/features/tournaments/MysteryBountyDialog.jsx");
     const props = { timerChips: [], totalDurationMs: 0 };
     const action = createElement("button", { "aria-label": "Enable sound" });
     const html = renderToStaticMarkup(createElement(TimerPanel, { ...props, headerActions: action }));
@@ -46,6 +47,13 @@ test("optional timer header actions precede fullscreen without affecting other t
       assert.match(banner, /timer-bounty-notification/);
       assert.ok(banner.includes(expected));
       assert.ok(banner.includes(`for ${ordinal} place knockout`));
+      const dialog = renderToStaticMarkup(createElement(MysteryBountyDialog, {
+        notifications: [{ amount, place }], onDismiss() {},
+      }));
+      const timerText = /class="timer-message-text[^"]*">([^<]+)<\/span>/.exec(banner)?.[1];
+      const dialogText = /class="mystery-bounty-amount">([^<]+)<\/p>/.exec(dialog)?.[1];
+      assert.ok(timerText);
+      assert.equal(dialogText, timerText);
     }
 
   } finally {

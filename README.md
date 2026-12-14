@@ -75,7 +75,7 @@
 - **Payouts Management** The paytable is automatically created based on your entries in the structure editor:
   1. Percent of players to be paid, and
   2. Paytable shape (flat, balanced or top heavy)
-If the paytable is allowed to be over-ridden, it can be edited in the tournament director via spinners for number to be paid and for each place's payout.
+Calculated payouts use the same rounding increments as mystery bounties, based on the average payout, with any remaining cents distributed to match the prize pool. If the paytable is allowed to be over-ridden, it can be edited in the tournament director via spinners for number to be paid and for each place's payout.
 
 - **Bustouts Management** Use the bustouts spinner in the tournament director to record bustouts.
 

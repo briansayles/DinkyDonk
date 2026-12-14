@@ -10,7 +10,7 @@
 
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { chipStackMatchesStarting, createGuidedTournamentStructure, createLevelBefore, formatChipDenomination, formatChipNumber, formatChipStackTotal, getAggressivenessEvaluation, getCurrentLevel, getCurrentOrLastLevel, getEffectivePayouts, getLevelStatistics, getPayoutTimerMessage, getStartingBigBlindMultiple, getStructureSupportedPlayers, hasLargeLevelChange, hasSmallLevelChange, isMysteryBountyTriggered, normalizeMaxPlayersPerTable, sortLevels, updateBustoutPayouts } from "./tournament.js";
+import { calculateDefaultPayouts, chipStackMatchesStarting, createGuidedTournamentStructure, createLevelBefore, formatChipDenomination, formatChipNumber, formatChipStackTotal, getAggressivenessEvaluation, getCurrentLevel, getCurrentOrLastLevel, getEffectivePayouts, getLevelStatistics, getPayoutTimerMessage, getStartingBigBlindMultiple, getStructureSupportedPlayers, hasLargeLevelChange, hasSmallLevelChange, isMysteryBountyTriggered, normalizeMaxPlayersPerTable, sortLevels, updateBustoutPayouts } from "./tournament.js";
 
 test("inserting before blind levels uses the preceding curated value, including scale boundaries", () => {
   const first = { duration: 15, smallBlind: 100, bigBlind: 200, ante: 25, isBreak: false };
@@ -541,7 +541,7 @@ test("calculated payouts use the player count while preserving manual overrides"
   const calculated = getEffectivePayouts(options);
   assert.equal(calculated.defaultPayoutPlaces, 8);
   assert.equal(calculated.effectivePayoutPlaces, 8);
-  assert.deepEqual(calculated.payouts, [340, 220, 150, 105, 75, 55, 40, 25]);
+  assert.deepEqual(calculated.payouts, [351.25, 226.25, 151.25, 101.25, 76.25, 51.25, 26.25, 26.25]);
   const overridden = getEffectivePayouts({ ...options, payoutPlaces: 2, payouts: [600, 410] });
   assert.equal(overridden.defaultPayoutPlaces, 8);
   assert.equal(overridden.effectivePayoutPlaces, 2);
@@ -557,7 +557,19 @@ test("small minimum payouts do not invalidate the entire calculated paytable", (
   });
   assert.equal(payouts.length, 20);
   assert.ok(payouts[0] > 0);
-  assert.equal(payouts.reduce((sum, amount) => sum + amount, 0), 2000);
+  assert.equal(payouts.reduce((sum, amount) => sum + Math.round(amount * 100), 0), 200000);
+});
+
+test("calculated payouts use the average to select increments and reconcile the pool in cents", () => {
+  const calculate = (playersPaid, totalPrizePool) =>
+    calculateDefaultPayouts({ playersPaid, totalPrizePool, payoutModel: "Standard" });
+  assert.deepEqual(calculate(5, 10), [4, 2.5, 2, 1, 0.5]);
+  assert.deepEqual(calculate(4, 16), [7, 5, 3, 1]);
+  assert.deepEqual(calculate(4, 10), [4.5, 3, 1.5, 1]);
+  assert.deepEqual(calculate(3, 1000), [550, 250, 200]);
+  assert.deepEqual(calculate(3, 100.03), [55.01, 25.01, 20.01]);
+  assert.deepEqual(calculate(2, 0.07), [0.05, 0.02]);
+  assert.deepEqual(calculate(1, 123.45), [123.45]);
 });
 
 test("bustout payouts count buy-ins as players and add-ons toward the pool", () => {
@@ -574,7 +586,7 @@ test("bustout payouts count buy-ins as players and add-ons toward the pool", () 
     allowPayoutOverride: false,
     bustouts: [{ place: 8 }, { place: 9 }],
   };
-  assert.deepEqual(updateBustoutPayouts(tournament).bustouts.map((item) => item.payout), [25, 0]);
+  assert.deepEqual(updateBustoutPayouts(tournament).bustouts.map((item) => item.payout), [26.25, 0]);
 });
 
 test("bustout payouts follow the effective calculated and overridden paytable", () => {

@@ -23,7 +23,7 @@ export const BOUNTY_COST_ERROR = "Bounty cost must be a non-negative number.";
 export const MYSTERY_BOUNTY_TRIGGER_ERROR = "Mystery bounty trigger must be a whole number between 1 and 4294967295.";
 export const MYSTERY_BOUNTY_LEVEL_ERROR = "Mystery bounty level must match a blind level in the structure.";
 export const MYSTERY_BOUNTY_AMOUNTS_ERROR = "Mystery bounty minimum and maximum must be non-negative whole numbers.";
-export const MYSTERY_BOUNTY_SKEW_ERROR = "Mystery bounty skew must be between 0 and 4 in increments of 0.1.";
+export const MYSTERY_BOUNTY_SKEW_ERROR = "Mystery bounty skew must be between 0.1 and 4 in increments of 0.1.";
 
 export function getMysteryBountySettingsError(draft) {
   for (const value of [draft.mysteryBountyMin, draft.mysteryBountyMax]) {
@@ -34,6 +34,7 @@ export function getMysteryBountySettingsError(draft) {
   const value = draft.mysteryBountySkew;
   const skew = Number(value);
   if (value === "" || value == null || !Number.isFinite(skew) || skew < 0 || skew > 4 ||
+      (skew === 0 && draft.bountiesEnabled && draft.mysteryBountyEnabled) ||
       Math.abs(skew * 10 - Math.round(skew * 10)) >= 1e-8) {
     return MYSTERY_BOUNTY_SKEW_ERROR;
   }
@@ -81,7 +82,7 @@ export function createTournamentDraft(tournament) {
     mysteryBountyPlayers: tournament.mysteryBountyPlayers ?? 1,
     mysteryBountyMin: tournament.mysteryBountyMin ?? 0,
     mysteryBountyMax: tournament.mysteryBountyMax ?? 0,
-    mysteryBountySkew: Number(tournament.mysteryBountySkew ?? 0).toFixed(1),
+    mysteryBountySkew: Number(tournament.mysteryBountySkew ?? 0.1).toFixed(1),
     buyinCost: tournament.buyinCost ?? "",
     buyinDescription: tournament.buyinDescription ?? "",
     rebuyCost: tournament.rebuyCost ?? "",

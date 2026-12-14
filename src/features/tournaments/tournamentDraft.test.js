@@ -72,18 +72,21 @@ test("structure editor groups buyin fields and preserves bounty settings", async
     assert.doesNotMatch(markup, /Number of players/);
     assert.match(markup, /Minimum bounty<input type="number" min="0" max="9007199254740991" step="1"/);
     assert.match(markup, /Maximum bounty<input type="number" min="0" max="9007199254740991" step="1"/);
-    assert.match(markup, /Skew<input type="number" min="0" max="4" step="0.1"/);
+    assert.match(markup, /Skew<input type="number" min="0.1" max="4" step="0.1"/);
     assert.equal(getMysteryBountySettingsError(draft), "");
     for (const invalid of ["", "-1", "1.5", "9007199254740992"]) {
       assert.match(getMysteryBountySettingsError({ ...draft, mysteryBountyMin: invalid }), /whole numbers/);
       assert.match(getMysteryBountySettingsError({ ...draft, mysteryBountyMax: invalid }), /whole numbers/);
     }
-    for (const invalid of ["", "-0.1", "4.1", "1.11"]) {
+    for (const invalid of ["", "0", "-0.1", "4.1", "1.11"]) {
       assert.match(getMysteryBountySettingsError({ ...draft, mysteryBountySkew: invalid }), /skew/);
     }
-    for (const valid of ["0", "0.1", "3.9", "4"]) {
+    for (const valid of ["0.1", "3.9", "4"]) {
       assert.equal(getMysteryBountySettingsError({ ...draft, mysteryBountySkew: valid }), "");
     }
+    assert.equal(getMysteryBountySettingsError({ ...draft, mysteryBountyEnabled: false, mysteryBountySkew: "0" }), "");
+    assert.equal(getMysteryBountySettingsError({ ...draft, bountiesEnabled: false, mysteryBountySkew: "0" }), "");
+    assert.equal(createTournamentDraft({ name: "New", levels: [] }).mysteryBountySkew, "0.1");
     draft.mysteryBountyMin = "15";
     draft.mysteryBountyMax = "150";
     draft.mysteryBountySkew = "3.9";

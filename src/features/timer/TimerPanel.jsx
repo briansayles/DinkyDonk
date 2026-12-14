@@ -10,22 +10,14 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import TimerIcon from "./TimerIcon";
+import { formatMysteryBountyMessage } from "../tournaments/mysteryBountyMessage";
 import {
   formatBlinds,
   formatChipDenomination,
   formatChipNumber,
   formatClock,
-  formatCurrency,
   normalizeEdgeSpotQuantity,
 } from "../../domain/tournament";
-
-function formatOrdinalPlace(place) {
-  const lastTwoDigits = place % 100;
-  const suffix = lastTwoDigits >= 11 && lastTwoDigits <= 13
-    ? "th"
-    : ({ 1: "st", 2: "nd", 3: "rd" }[place % 10] ?? "th");
-  return `${place.toLocaleString()}${suffix}`;
-}
 
 function TimerChip({ chip, onAnimationEnd }) {
   const chipRef = useRef(null);
@@ -443,7 +435,7 @@ export default function TimerPanel({
         className={`timer-message-text${bountyNotification || timerMessageCount === 1 ? " timer-message-text-static" : ""}`}
       >
         {bountyNotification
-          ? `Mystery Bounty Won: ${formatCurrency(bountyNotification.amount, 2)} for ${formatOrdinalPlace(bountyNotification.place)} place knockout`
+          ? formatMysteryBountyMessage(bountyNotification)
           : activeTimerMessage}
       </span>
     </div>
