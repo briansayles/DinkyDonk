@@ -119,9 +119,61 @@ export function getNewMysteryBountyPayouts(previous, tournament) {
   });
 }
 
+export function getNewPayoutNotifications(previous, tournament) {
+  const added = tournament.bustouts.length - previous.bustouts.length;
+  if (added <= 0) return [];
+  const bounties = new Map(
+    getNewMysteryBountyPayouts(previous, tournament).map((event) => [event.place, event]),
+  );
+  return tournament.bustouts.slice(0, added).reverse().flatMap(({ place, payout }) => {
+    const notifications = [];
+    if (Number.isInteger(place) && place > 0 && Number.isFinite(payout) && payout > 0) {
+      notifications.push({ kind: "prize", tournamentName: tournament.name, place, amount: payout });
+    }
+    const bounty = bounties.get(place);
+    if (bounty) notifications.push({ ...bounty, kind: "bounty" });
+    return notifications;
+  });
+}
+
 export function getNewRevealedMysteryBounties(previous, tournament) {
   if (!previous || !tournament || previous.id !== tournament.id) return [];
   const key = ({ place, timestamp }) => JSON.stringify([place, timestamp]);
   const seen = new Set((previous.revealedMysteryBounties ?? []).map(key));
   return (tournament.revealedMysteryBounties ?? []).filter((event) => !seen.has(key(event)));
+}
+
+export function getNewViewerPayoutNotifications(previous, tournament) {
+  if (!previous || !tournament || previous.id !== tournament.id) return [];
+  const key = ({ place, timestamp }) => JSON.stringify([place, timestamp]);
+  const seen = new Set((previous.revealedPrizePayouts ?? []).map(key));
+  const prizes = (tournament.revealedPrizePayouts ?? [])
+    .filter((event) => !seen.has(key(event)) && Number.isFinite(event.amount) && event.amount > 0 &&
+      (event.place !== 1 || (event.timerGeneration ?? 0) === (tournament.timerGeneration ?? 0)))
+    .map((event) => ({ ...event, kind: "prize" }));
+  const bounties = getNewRevealedMysteryBounties(previous, tournament)
+    .map((event) => ({ ...event, kind: "bounty" }));
+  return [...prizes, ...bounties].sort((a, b) =>
+    a.timestamp - b.timestamp || b.place - a.place ||
+      (a.kind === b.kind ? 0 : a.kind === "prize" ? -1 : 1),
+  );
+}
+
+export function updateViewerPayoutNotifications(previous, tournament, pending) {
+  if (!tournament) return [];
+  if (!previous || previous.id !== tournament.id) {
+    const winner = !tournament.timerIsRunning && (tournament.revealedPrizePayouts ?? [])
+      .find((event) => event.place === 1 && Number.isFinite(event.amount) && event.amount > 0 &&
+        (event.timerGeneration ?? 0) === (tournament.timerGeneration ?? 0));
+    return winner ? [{ ...winner, kind: "prize" }] : [];
+  }
+  if (previous.bustoutCount > 0 && tournament.bustoutCount === 0) return [];
+  let retained = pending;
+  if ((previous.timerGeneration ?? 0) !== (tournament.timerGeneration ?? 0)) {
+    retained = retained.filter((event) => event.kind !== "prize" || event.place !== 1);
+  }
+  if (previous.revealedMysteryBounties?.length > 0 && !tournament.revealedMysteryBounties?.length) {
+    retained = retained.filter((event) => event.kind !== "bounty");
+  }
+  return [...retained, ...getNewViewerPayoutNotifications(previous, tournament)];
 }

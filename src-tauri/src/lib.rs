@@ -144,6 +144,8 @@ struct TournamentBustout {
     points_earned: Option<f64>,
     #[serde(default)]
     payout: Option<f64>,
+    #[serde(default)]
+    timer_generation: u32,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -232,6 +234,8 @@ struct Tournament {
     timer_started_at: Option<f64>,
     #[serde(default)]
     timer_elapsed_ms: Option<f64>,
+    #[serde(default)]
+    timer_generation: u32,
 }
 
 fn default_percent_paid() -> f64 {
@@ -411,6 +415,7 @@ fn default_tournament_structure() -> Tournament {
         timer_is_running: false,
         timer_started_at: None,
         timer_elapsed_ms: None,
+        timer_generation: 0,
     }
 }
 
@@ -710,7 +715,8 @@ mod tests {
             "elapsedSeconds": 90,
             "place": 4,
             "pointsEarned": null,
-            "payout": 35.0
+            "payout": 35.0,
+            "timerGeneration": 2
         });
         let bustout: super::TournamentBustout = serde_json::from_value(json.clone()).unwrap();
         assert_eq!(serde_json::to_value(bustout).unwrap(), json);
@@ -719,6 +725,7 @@ mod tests {
             "name": "Unnamed", "timestamp": 100
         })).unwrap();
         let saved = serde_json::to_value(old).unwrap();
+        assert_eq!(saved["timerGeneration"], 0);
         assert!(saved["blinds"].is_null());
         assert!(saved["elapsedSeconds"].is_null());
         assert!(saved["place"].is_null());

@@ -10,7 +10,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import TimerIcon from "./TimerIcon";
-import { formatMysteryBountyMessage } from "../tournaments/mysteryBountyMessage";
+import { formatPayoutMessage } from "../tournaments/mysteryBountyMessage";
 import {
   formatBlinds,
   formatChipDenomination,
@@ -293,7 +293,7 @@ function AnimatedBlindValue({ className, direction, value }) {
 export default function TimerPanel({
   activeTimerMessage,
   activeTimerMessageIndex,
-  bountyNotification,
+  payoutNotification,
   children,
   currentLevel,
   headerActions,
@@ -426,16 +426,16 @@ export default function TimerPanel({
     return () => {
       observer.disconnect();
     };
-  }, [hasCurrentLevel, activeTimerMessage, activeTimerMessageIndex, bountyNotification]);
+  }, [hasCurrentLevel, activeTimerMessage, activeTimerMessageIndex, payoutNotification]);
 
   const timerMessage = (
-    <div ref={messageRef} className={`timer-message${bountyNotification ? " timer-bounty-notification" : ""}`} aria-live="polite">
+    <div ref={messageRef} className={`timer-message${payoutNotification ? " timer-bounty-notification" : ""}`} aria-live="polite">
       <span
-        key={bountyNotification ? "bounty" : activeTimerMessageIndex}
-        className={`timer-message-text${bountyNotification || timerMessageCount === 1 ? " timer-message-text-static" : ""}`}
+        key={payoutNotification ? "payout" : activeTimerMessageIndex}
+        className={`timer-message-text${payoutNotification || timerMessageCount === 1 ? " timer-message-text-static" : ""}`}
       >
-        {bountyNotification
-          ? formatMysteryBountyMessage(bountyNotification)
+        {payoutNotification
+          ? formatPayoutMessage(payoutNotification)
           : activeTimerMessage}
       </span>
     </div>
@@ -601,7 +601,7 @@ export default function TimerPanel({
                 ? "This structure has no timed levels."
                 : "Tournament complete"}
             </p>
-            {bountyNotification && <div className="timer-bounty-no-clock">{timerMessage}</div>}
+            {payoutNotification && <div className="timer-bounty-no-clock">{timerMessage}</div>}
           </>
         )}
       </div>

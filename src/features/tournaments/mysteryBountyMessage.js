@@ -10,10 +10,12 @@
 
 import { formatCurrency } from "../../domain/tournament.js";
 
-export function formatMysteryBountyMessage({ amount, place }) {
+export function formatPayoutMessage({ amount, place, kind }) {
   const lastTwoDigits = place % 100;
   const suffix = lastTwoDigits >= 11 && lastTwoDigits <= 13
     ? "th"
     : ({ 1: "st", 2: "nd", 3: "rd" }[place % 10] ?? "th");
-  return `Mystery Bounty Won: ${formatCurrency(amount, 2)} for ${place.toLocaleString()}${suffix} place knockout`;
+  const label = kind === "prize" ? "Prize Won" : "Mystery Bounty Won";
+  const knockout = kind === "prize" ? "" : " knockout";
+  return `${label}: ${formatCurrency(amount, 2)} for ${place.toLocaleString()}${suffix} place${knockout}`;
 }

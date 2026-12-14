@@ -139,6 +139,7 @@ export function resizeBustouts(tournament, count, timestamp = Date.now()) {
     blinds,
     elapsedSeconds: Math.floor(playingMs / 1000),
     place: startingPlayers - bustouts.length - index,
+    timerGeneration: tournament.timerGeneration ?? 0,
     pointsEarned: null,
   }));
   return [...newBustouts.reverse(), ...bustouts];

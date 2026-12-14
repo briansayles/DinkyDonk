@@ -77,8 +77,10 @@ test("bustouts capture current level, playing time and sequential places", () =>
     blinds: { smallBlind: 20, bigBlind: 40, ante: 4 },
     elapsedSeconds: 75,
     place,
+    timerGeneration: 0,
     pointsEarned: null,
   })));
+  assert.equal(resizeBustouts({ ...tournament, timerGeneration: 7 }, 1, 6_500)[0].timerGeneration, 7);
   const extended = resizeBustouts({ ...tournament, bustouts }, 3, 10_000);
   assert.deepEqual(extended.slice(1), bustouts);
   assert.equal(extended[0].place, 3);

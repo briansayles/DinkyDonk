@@ -146,7 +146,7 @@ export default function TournamentDirector() {
           "buyins", "rebuys", "addons", "bounties", "otherPrizePool", "otherChipstack", "bustouts",
           "mysteryBountyPayouts",
           "payoutPlaces", "payouts", "maxPlayersPerTable", "timerIsRunning",
-          "timerStartedAt", "timerElapsedMs",
+          "timerStartedAt", "timerElapsedMs", "timerGeneration",
         ];
         const tournament = { ...change.expected };
         for (const field of mutableFields) tournament[field] = change.tournament[field];
@@ -221,8 +221,8 @@ export default function TournamentDirector() {
   }
 
   return <main className="td-page">
-    <MysteryBountyDialog notifications={controls.mysteryBountyNotifications}
-      onDismiss={controls.dismissMysteryBountyNotification} />
+    <MysteryBountyDialog notifications={controls.payoutNotifications}
+      onDismiss={controls.dismissPayoutNotification} />
     <header>
       <div className="td-brand">
         <img

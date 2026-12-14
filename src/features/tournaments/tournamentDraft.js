@@ -184,6 +184,7 @@ export function tournamentFromDraft(draft, editingId, existingTournament) {
     timerIsRunning: existingTournament?.timerIsRunning ?? false,
     timerStartedAt: existingTournament?.timerStartedAt ?? null,
     timerElapsedMs: existingTournament?.timerElapsedMs ?? 0,
+    timerGeneration: existingTournament?.timerGeneration ?? 0,
     chips: sortChips(
       draft.chips.map((chip) => ({
         color: chip.color,

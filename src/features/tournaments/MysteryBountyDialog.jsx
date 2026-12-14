@@ -9,7 +9,7 @@
  */
 
 import { useEffect, useRef } from "react";
-import { formatMysteryBountyMessage } from "./mysteryBountyMessage";
+import { formatPayoutMessage } from "./mysteryBountyMessage";
 import "./mysteryBountyDialog.css";
 
 export default function MysteryBountyDialog({ notifications, onDismiss }) {
@@ -32,8 +32,8 @@ export default function MysteryBountyDialog({ notifications, onDismiss }) {
     }}
   >
     {notification && <>
-      <h2 id="mystery-bounty-heading">Mystery bounty</h2>
-      <p className="mystery-bounty-amount">{formatMysteryBountyMessage(notification)}</p>
+      <h2 id="mystery-bounty-heading">{notification.kind === "prize" ? "Prize payout" : "Mystery bounty"}</h2>
+      <p className="mystery-bounty-amount">{formatPayoutMessage(notification)}</p>
       <button type="button" onClick={onDismiss} autoFocus>
         {notifications.length > 1 ? "Next" : "OK"}
       </button>

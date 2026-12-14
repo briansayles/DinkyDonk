@@ -12,7 +12,9 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import {
   generateMysteryBountiesForUpdate, generateTriggeredMysteryBounties,
-  getNewMysteryBountyPayouts, getNewRevealedMysteryBounties, getViewerSummary,
+  getNewMysteryBountyPayouts, getNewPayoutNotifications,
+  getNewRevealedMysteryBounties, getNewViewerPayoutNotifications, getViewerSummary,
+  updateViewerPayoutNotifications,
 } from "./viewerSummary.js";
 import { getDisplayedTimerMessage, getTimerMessages } from "../timer/timerMessages.js";
 
@@ -27,6 +29,54 @@ test("viewer detects only newly revealed bounties, including simultaneous knocko
   assert.deepEqual(getNewRevealedMysteryBounties(next, next), []);
   assert.deepEqual(getNewRevealedMysteryBounties(previous, { ...next, id: "b" }), []);
   assert.deepEqual(getNewRevealedMysteryBounties(next, { id: "a", revealedMysteryBounties: [] }), []);
+});
+
+test("viewer queues new prize and bounty notifications in knockout order", () => {
+  const previous = {
+    id: "a", revealedPrizePayouts: [{ place: 5, timestamp: 99, amount: 0 }],
+    revealedMysteryBounties: [],
+  };
+  const next = {
+    id: "a",
+    revealedPrizePayouts: [
+      { place: 5, timestamp: 99, amount: 10 },
+      { place: 3, timestamp: 100, amount: 25 },
+      { place: 2, timestamp: 100, amount: 50 },
+      { place: 1, timestamp: 100, amount: 100 },
+    ],
+    revealedMysteryBounties: [
+      { place: 3, timestamp: 100, amount: 5 },
+      { place: 2, timestamp: 100, amount: 10 },
+    ],
+  };
+  assert.deepEqual(getNewViewerPayoutNotifications(null, next), []);
+  assert.deepEqual(getNewViewerPayoutNotifications(previous, next).map(({ kind, place, amount }) =>
+    [kind, place, amount]), [
+    ["prize", 3, 25], ["bounty", 3, 5], ["prize", 2, 50],
+    ["bounty", 2, 10], ["prize", 1, 100],
+  ]);
+  assert.deepEqual(getNewViewerPayoutNotifications(next, next), []);
+  assert.deepEqual(getNewViewerPayoutNotifications(previous, { ...next, id: "b" }), []);
+});
+
+test("winner notification survives polling and reload until a timer reset or restart", () => {
+  const winner = { place: 1, timestamp: 100, amount: 100, timerGeneration: 2 };
+  const pendingPrize = { kind: "prize", place: 2, timestamp: 100, amount: 50 };
+  const finished = {
+    id: "a", timerGeneration: 2, timerIsRunning: false, bustoutCount: 4,
+    revealedPrizePayouts: [winner], revealedMysteryBounties: [],
+  };
+  const winnerNotice = { ...winner, kind: "prize" };
+  assert.deepEqual(updateViewerPayoutNotifications(null, finished, []), [winnerNotice]);
+  assert.deepEqual(updateViewerPayoutNotifications(finished, { ...finished }, [winnerNotice]), [winnerNotice]);
+  assert.deepEqual(updateViewerPayoutNotifications(finished, { ...finished, timerGeneration: 3 },
+    [pendingPrize, winnerNotice]), [pendingPrize]);
+  assert.deepEqual(updateViewerPayoutNotifications(null, { ...finished, timerGeneration: 3 }, []), []);
+  assert.deepEqual(updateViewerPayoutNotifications(null, { ...finished, timerIsRunning: true }, []), []);
+  const before = { ...finished, bustoutCount: 3, revealedPrizePayouts: [] };
+  assert.deepEqual(updateViewerPayoutNotifications(before, { ...finished, timerGeneration: 3 }, []), []);
+  assert.deepEqual(updateViewerPayoutNotifications(before, finished, [pendingPrize]), [pendingPrize, winnerNotice]);
+  assert.deepEqual(updateViewerPayoutNotifications(finished, { ...finished, bustoutCount: 0 }, [winnerNotice]), []);
 });
 
 test("viewer totals use aggregate records and exclude disabled entry types", () => {
@@ -116,6 +166,29 @@ test("mystery bounty notifications match newly saved knockouts to their places",
   ]);
   assert.deepEqual(getNewMysteryBountyPayouts(final, knockout), []);
   assert.deepEqual(getNewMysteryBountyPayouts(previous, { ...knockout, mysteryBountyEnabled: false }), []);
+});
+
+test("director queues paid finishes and bounties without replaying paytable edits", () => {
+  const previous = {
+    name: "Example", bountiesEnabled: true, mysteryBountyEnabled: true,
+    mysteryBountyPayouts: [10, 5], bustouts: [{ place: 4, payout: 0 }],
+  };
+  const next = { ...previous, bustouts: [
+    { place: 1, payout: 100 }, { place: 2, payout: 50 },
+    { place: 3, payout: 25 }, ...previous.bustouts,
+  ] };
+  assert.deepEqual(getNewPayoutNotifications(previous, next).map(({ kind, place, amount }) =>
+    [kind, place, amount]), [
+    ["prize", 3, 25], ["bounty", 3, 5], ["prize", 2, 50],
+    ["bounty", 2, 10], ["prize", 1, 100],
+  ]);
+  assert.deepEqual(getNewPayoutNotifications(next, { ...next, bustouts: next.bustouts.map((item) =>
+    ({ ...item, payout: 200 })) }), []);
+  assert.deepEqual(getNewPayoutNotifications({ ...previous, bustouts: [] }, previous), []);
+  assert.deepEqual(getNewPayoutNotifications(previous, { ...next, bountiesEnabled: false })
+    .map(({ kind, place }) => [kind, place]), [
+    ["prize", 3], ["prize", 2], ["prize", 1],
+  ]);
 });
 
 test("a previously reached trigger generates before a new knockout", (t) => {

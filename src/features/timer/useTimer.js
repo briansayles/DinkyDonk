@@ -30,8 +30,8 @@ export function useTimer({
   updateTournamentTimer,
   readOnly = false,
   clockOffsetMs = 0,
-  bountyNotification,
-  onBountyNotificationComplete,
+  payoutNotification,
+  onPayoutNotificationComplete,
 }) {
   const [clockNowMs, setClockNowMs] = useState(() => Date.now() + clockOffsetMs);
   const [timerChips, setTimerChips] = useState([]);
@@ -49,14 +49,14 @@ export function useTimer({
   const previousChipLevelRef = useRef(null);
   const previousLevelRef = useRef(null);
   const previousWarningLevelRef = useRef(null);
-  const completedBountyRef = useRef(onBountyNotificationComplete);
-  const soundedBountyRef = useRef(null);
-  completedBountyRef.current = onBountyNotificationComplete;
+  const completedPayoutRef = useRef(onPayoutNotificationComplete);
+  const soundedPayoutRef = useRef(null);
+  completedPayoutRef.current = onPayoutNotificationComplete;
 
   useEffect(() => {
-    if (!bountyNotification) return undefined;
-    if (soundedBountyRef.current !== bountyNotification) {
-      soundedBountyRef.current = bountyNotification;
+    if (!payoutNotification) return undefined;
+    if (soundedPayoutRef.current !== payoutNotification) {
+      soundedPayoutRef.current = payoutNotification;
       const volume = timerSettingsRef.current.volume;
       if ((!readOnly || viewerAudioEnabled) && volume > 0) {
         if (!readOnly && !audioContextRef.current) prepareTimerAudio();
@@ -65,14 +65,15 @@ export function useTimer({
             setViewerAudioEnabled(false);
             setViewerAudioError("Sound was interrupted. Tap Enable sound to try again.");
           } else {
-            setTimerSettingsError("The mystery bounty sound could not be played.");
+            setTimerSettingsError("The payout notification sound could not be played.");
           }
         });
       }
     }
-    const timeout = window.setTimeout(() => completedBountyRef.current?.(), 10_000);
+    if (payoutNotification.kind === "prize" && payoutNotification.place === 1) return undefined;
+    const timeout = window.setTimeout(() => completedPayoutRef.current?.(), 10_000);
     return () => window.clearTimeout(timeout);
-  }, [bountyNotification, readOnly]);
+  }, [payoutNotification, readOnly]);
 
   const elapsedMs = activeTournament?.timerElapsedMs ?? 0;
   const timerIsRunning = activeTournament?.timerIsRunning ?? false;
@@ -97,6 +98,7 @@ export function useTimer({
         timerIsRunning: undefined,
         timerStartedAt: undefined,
         timerElapsedMs: undefined,
+        timerGeneration: undefined,
       })
     : "";
   const totalDurationMs =
@@ -655,6 +657,7 @@ export function useTimer({
         timerElapsedMs: elapsedMs,
         timerStartedAt: now,
         timerIsRunning: true,
+        timerGeneration: ((activeTournament.timerGeneration ?? 0) + 1) % 4_294_967_296,
       }, activeTournament);
     }
     setClockNowMs(now);
@@ -666,6 +669,7 @@ export function useTimer({
         timerElapsedMs: 0,
         timerStartedAt: null,
         timerIsRunning: false,
+        timerGeneration: ((activeTournament.timerGeneration ?? 0) + 1) % 4_294_967_296,
       }, activeTournament);
     }
     setClockNowMs(Date.now() + clockOffsetMs);

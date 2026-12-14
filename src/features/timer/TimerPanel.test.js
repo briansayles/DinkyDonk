@@ -41,19 +41,29 @@ test("optional timer header actions precede fullscreen without affecting other t
       [5, "5.00", 21, "21st"],
     ]) {
       const banner = renderToStaticMarkup(createElement(TimerPanel, {
-        ...props, bountyNotification: { amount, place },
+        ...props, payoutNotification: { amount, place, kind: "bounty" },
       }));
       assert.match(banner, /Tournament complete|This structure has no timed levels/);
       assert.match(banner, /timer-bounty-notification/);
       assert.ok(banner.includes(expected));
       assert.ok(banner.includes(`for ${ordinal} place knockout`));
       const dialog = renderToStaticMarkup(createElement(MysteryBountyDialog, {
-        notifications: [{ amount, place }], onDismiss() {},
+        notifications: [{ amount, place, kind: "bounty" }], onDismiss() {},
       }));
       const timerText = /class="timer-message-text[^"]*">([^<]+)<\/span>/.exec(banner)?.[1];
       const dialogText = /class="mystery-bounty-amount">([^<]+)<\/p>/.exec(dialog)?.[1];
       assert.ok(timerText);
       assert.equal(dialogText, timerText);
+      const prize = { amount, place, kind: "prize" };
+      const prizeBanner = renderToStaticMarkup(createElement(TimerPanel, {
+        ...props, payoutNotification: prize,
+      }));
+      const prizeDialog = renderToStaticMarkup(createElement(MysteryBountyDialog, {
+        notifications: [prize], onDismiss() {},
+      }));
+      const prizeText = /class="timer-message-text[^"]*">([^<]+)<\/span>/.exec(prizeBanner)?.[1];
+      assert.match(prizeText, new RegExp(`^Prize Won: .*${expected} for ${ordinal} place$`));
+      assert.equal(/class="mystery-bounty-amount">([^<]+)<\/p>/.exec(prizeDialog)?.[1], prizeText);
     }
 
   } finally {

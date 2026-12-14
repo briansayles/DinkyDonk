@@ -29,7 +29,7 @@ export default function App() {
   const { loadingTournaments, storageError, mysteryBountyError } = useTournaments({
     generateMysteryBounties: true,
     generateMysteryBountiesOnPoll: true,
-    notifyMysteryBounties: false,
+    notifyPayouts: false,
   });
   const startupReady = !loadingTournaments && settingsLoaded && minimumSplashTimeElapsed;
 

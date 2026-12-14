@@ -25,7 +25,7 @@ import {
   createTournamentDraft, getBountyCostError, getMysteryBountySettingsError,
   getMysteryBountyTriggerError, mergeTournamentDraftChanges,
 } from "./tournamentDraft";
-import { generateMysteryBountiesForUpdate, getNewMysteryBountyPayouts } from "../network-viewer/viewerSummary";
+import { generateMysteryBountiesForUpdate, getNewPayoutNotifications } from "../network-viewer/viewerSummary";
 
 function normalizeTournaments(tournaments) {
   return tournaments.map((tournament) => ({
@@ -44,13 +44,13 @@ function getBustoutUpdates(tournament, count, timestamp = Date.now()) {
   };
 }
 
-export function useTournaments({ invokeCommand = invoke, now = Date.now, reconcilePayouts = true, generateMysteryBounties = false, generateMysteryBountiesOnPoll = false, notifyMysteryBounties = true } = {}) {
+export function useTournaments({ invokeCommand = invoke, now = Date.now, reconcilePayouts = true, generateMysteryBounties = false, generateMysteryBountiesOnPoll = false, notifyPayouts = true } = {}) {
   const [tournaments, setTournaments] = useState([]);
   const [activeTournamentId, setActiveTournamentId] = useState(null);
   const [expandedTournamentId, setExpandedTournamentId] = useState(null);
   const [storageError, setStorageError] = useState("");
   const [mysteryBountyError, setMysteryBountyError] = useState("");
-  const [mysteryBountyNotifications, setMysteryBountyNotifications] = useState([]);
+  const [payoutNotifications, setPayoutNotifications] = useState([]);
   const [loadingTournaments, setLoadingTournaments] = useState(true);
   const [saving, setSaving] = useState(false);
   const [entryCountDrafts, setEntryCountDrafts] = useState({});
@@ -74,14 +74,14 @@ export function useTournaments({ invokeCommand = invoke, now = Date.now, reconci
 
   function applyTournamentData(savedTournaments) {
     const observed = observedTournamentDataRef.current;
-    if (generateMysteryBounties && notifyMysteryBounties && observed &&
+    if (generateMysteryBounties && notifyPayouts && observed &&
         observed.activeTournamentId === savedTournaments.activeTournamentId) {
       const previous = observed.tournaments.find((item) => item.id === observed.activeTournamentId);
       const current = savedTournaments.tournaments.find((item) => item.id === savedTournaments.activeTournamentId);
       if (previous && current) {
-        const notifications = getNewMysteryBountyPayouts(previous, current);
+        const notifications = getNewPayoutNotifications(previous, current);
         if (notifications.length) {
-          setMysteryBountyNotifications((pending) => [...pending, ...notifications]);
+          setPayoutNotifications((pending) => [...pending, ...notifications]);
         }
       }
     }
@@ -537,6 +537,7 @@ export function useTournaments({ invokeCommand = invoke, now = Date.now, reconci
       timerIsRunning: false,
       timerStartedAt: null,
       timerElapsedMs: 0,
+      timerGeneration: 0,
       chips: (source.chips ?? []).map((chip) => ({ ...chip })),
       levels: source.levels.map((level) => ({ ...level })),
     };
@@ -835,14 +836,14 @@ export function useTournaments({ invokeCommand = invoke, now = Date.now, reconci
     clearTournamentFieldEdits,
     copyTournament,
     deleteTournament,
-    dismissMysteryBountyNotification: () => setMysteryBountyNotifications((pending) => pending.slice(1)),
+    dismissPayoutNotification: () => setPayoutNotifications((pending) => pending.slice(1)),
     entryCountDrafts,
     endTournamentFieldEdit,
     expandedTournamentId,
     getLatestTournament: (id) => latestTournamentsRef.current.find((item) => item.id === id),
     loadingTournaments,
     mysteryBountyError,
-    mysteryBountyNotifications,
+    payoutNotifications,
     loadTournaments: reloadTournaments,
     persistTournamentData,
     payoutDrafts,

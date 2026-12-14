@@ -54,6 +54,15 @@ struct ViewerMysteryBounty {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+struct ViewerPrizePayout {
+    place: u32,
+    timestamp: u64,
+    amount: Option<f64>,
+    timer_generation: u32,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct ViewerTournament {
     id: String,
     name: String,
@@ -61,6 +70,7 @@ struct ViewerTournament {
     chips: Vec<TournamentChip>,
     running: bool,
     elapsed_ms: f64,
+    timer_generation: u32,
     buyin_count: usize,
     rebuy_count: usize,
     addon_count: usize,
@@ -76,6 +86,7 @@ struct ViewerTournament {
     mystery_bounty_level: Option<u32>,
     mystery_bounty_players: Option<u32>,
     revealed_mystery_bounties: Vec<ViewerMysteryBounty>,
+    revealed_prize_payouts: Vec<ViewerPrizePayout>,
     buyin_cost: Option<f64>,
     rebuy_cost: Option<f64>,
     addon_cost: Option<f64>,
@@ -237,6 +248,15 @@ fn viewer_snapshot(
         } else {
             Vec::new()
         };
+    let revealed_prize_payouts = tournament.bustouts.iter().rev().filter_map(|bustout| {
+        let place = bustout.place.filter(|place| *place > 0)?;
+        Some(ViewerPrizePayout {
+            place,
+            timestamp: bustout.timestamp,
+            amount: bustout.payout,
+            timer_generation: bustout.timer_generation,
+        })
+    }).collect();
     Some(ViewerTournament {
         id: tournament.id,
         name: tournament.name,
@@ -254,6 +274,7 @@ fn viewer_snapshot(
         chips: tournament.chips,
         running,
         elapsed_ms,
+        timer_generation: tournament.timer_generation,
         buyin_count: tournament.buyins.len(),
         rebuy_count: tournament.rebuys.len(),
         addon_count: tournament.addons.len(),
@@ -269,6 +290,7 @@ fn viewer_snapshot(
         mystery_bounty_level: tournament.mystery_bounty_level,
         mystery_bounty_players: tournament.mystery_bounty_players,
         revealed_mystery_bounties,
+        revealed_prize_payouts,
         buyin_cost: tournament.buyin_cost,
         rebuy_cost: tournament.rebuy_cost,
         addon_cost: tournament.addon_cost,
@@ -530,6 +552,7 @@ fn validate_director_update(update: &DirectorUpdate) -> Result<(), String> {
         "timerIsRunning",
         "timerStartedAt",
         "timerElapsedMs",
+        "timerGeneration",
     ] {
         before.as_object_mut().unwrap().remove(field);
         after.as_object_mut().unwrap().remove(field);
@@ -1403,6 +1426,7 @@ mod tests {
         let mut changed = expected.clone();
         changed["bounties"] = serde_json::json!([{"name": "Unnamed", "timestamp": 123}]);
         changed["mysteryBountyPayouts"] = serde_json::json!([3.5, 4.0]);
+        changed["timerGeneration"] = 7.into();
         let body = serde_json::to_vec(&serde_json::json!({
             "expected": expected, "tournament": changed
         })).unwrap();
@@ -1416,17 +1440,19 @@ mod tests {
         assert_eq!(saved.mystery_bounty_min, 10.0);
         assert_eq!(saved.mystery_bounty_max, 100.0);
         assert_eq!(saved.mystery_bounty_skew, 1.1);
+        assert_eq!(saved.timer_generation, 7);
         assert_eq!(saved.mystery_bounty_payouts.as_deref(), Some([3.5, 4.0].as_slice()));
         data.tournaments[0].bustouts = serde_json::from_value(serde_json::json!([
-            {"name": "Winner", "timestamp": 125, "place": 1},
-            {"name": "Knocked out", "timestamp": 124, "place": 3},
-            {"name": "Trigger knockout", "timestamp": 123, "place": 4}
+            {"name": "Winner", "timestamp": 125, "place": 1, "payout": 175.5, "timerGeneration": 7},
+            {"name": "Knocked out", "timestamp": 124, "place": 3, "payout": 35},
+            {"name": "Trigger knockout", "timestamp": 123, "place": 4, "payout": 0}
         ])).unwrap();
         let snapshot = serde_json::to_value(viewer_snapshot(data, 0.0, Some(&id)).unwrap()).unwrap();
         assert_eq!(snapshot["bountiesEnabled"], true);
         assert_eq!(snapshot["bountyMandatory"], false);
         assert_eq!(snapshot["bountyCost"], 7.5);
         assert_eq!(snapshot["bountyCount"], 1);
+        assert_eq!(snapshot["timerGeneration"], 7);
         assert_eq!(snapshot["mysteryBountyEnabled"], true);
         assert_eq!(snapshot["mysteryBountyTrigger"], "players");
         assert_eq!(snapshot["mysteryBountyLevel"], 4);
@@ -1436,6 +1462,11 @@ mod tests {
         assert!(snapshot.get("mysteryBountyPayouts").is_none());
         assert_eq!(snapshot["revealedMysteryBounties"], serde_json::json!([
             {"place": 3, "timestamp": 124, "amount": 4.0}
+        ]));
+        assert_eq!(snapshot["revealedPrizePayouts"], serde_json::json!([
+            {"place": 4, "timestamp": 123, "amount": 0.0, "timerGeneration": 0},
+            {"place": 3, "timestamp": 124, "amount": 35.0, "timerGeneration": 0},
+            {"place": 1, "timestamp": 125, "amount": 175.5, "timerGeneration": 7}
         ]));
     }
 

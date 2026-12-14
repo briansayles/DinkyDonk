@@ -75,7 +75,7 @@
 - **Payouts Management** The paytable is automatically created based on your entries in the structure editor:
   1. Percent of players to be paid, and
   2. Paytable shape (flat, balanced or top heavy)
-Calculated payouts use the same rounding increments as mystery bounties, based on the average payout, with any remaining cents distributed to match the prize pool. If the paytable is allowed to be over-ridden, it can be edited in the tournament director via spinners for number to be paid and for each place's payout.
+Calculated payouts use the same rounding increments as mystery bounties, based on the average payout, with any remaining cents distributed to match the prize pool. When a paid finish is recorded, including the winner, the director shows a payout dialog and timers show a notification. Prize and bounty notifications are queued for ten seconds each; the winner's message remains until the timer is reset or restarted. If the paytable is allowed to be over-ridden, it can be edited in the tournament director via spinners for number to be paid and for each place's payout.
 
 - **Bustouts Management** Use the bustouts spinner in the tournament director to record bustouts.
 

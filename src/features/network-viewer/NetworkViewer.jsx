@@ -16,7 +16,7 @@ import TimerPanel from "../timer/TimerPanel";
 import TimerIcon from "../timer/TimerIcon";
 import { getDisplayedTimerMessage, getTimerMessages } from "../timer/timerMessages";
 import { useTimer } from "../timer/useTimer";
-import { getNewRevealedMysteryBounties, getViewerSummary } from "./viewerSummary";
+import { getViewerSummary, updateViewerPayoutNotifications } from "./viewerSummary";
 import { getRequestedTournamentId, getTimerWindowName, getTournamentUrl, getViewerShareUrl } from "./viewerShare";
 import { startViewerWakeLock } from "./viewerWakeLock";
 
@@ -26,8 +26,8 @@ const VIEWER_SYNC_INTERVAL_MS = 1_000;
 export default function NetworkViewer() {
   const tournamentId = getRequestedTournamentId(window.location);
   const [tournament, setTournament] = useState(null);
-  const [bountyNotifications, setBountyNotifications] = useState([]);
-  const previousBountySnapshot = useRef(null);
+  const [payoutNotifications, setPayoutNotifications] = useState([]);
+  const previousPayoutSnapshot = useRef(null);
   const [showNetworkViewerQr, setShowNetworkViewerQr] = useState(false);
   const [status, setStatus] = useState({ message: "Connecting to the desktop app...", missing: false });
   const [audioSettings, setAudioSettings] = useState(defaultTimerSettings);
@@ -36,18 +36,9 @@ export default function NetworkViewer() {
   const viewerTimerSettings = useMemo(() => ({ ...audioSettings, volume }), [audioSettings, volume]);
 
   useEffect(() => {
-    const previous = previousBountySnapshot.current;
-    if (!tournament || previous?.id !== tournament.id ||
-        (previous.revealedMysteryBounties?.length > 0 &&
-          !tournament.revealedMysteryBounties?.length)) {
-      setBountyNotifications([]);
-    } else {
-      const newBounties = getNewRevealedMysteryBounties(previous, tournament);
-      if (newBounties.length) {
-        setBountyNotifications((pending) => [...pending, ...newBounties]);
-      }
-    }
-    previousBountySnapshot.current = tournament;
+    const previous = previousPayoutSnapshot.current;
+    setPayoutNotifications((pending) => updateViewerPayoutNotifications(previous, tournament, pending));
+    previousPayoutSnapshot.current = tournament;
   }, [tournament]);
 
   useEffect(() => {
@@ -159,8 +150,8 @@ export default function NetworkViewer() {
     timerMessages: messages,
     timerSettings: viewerTimerSettings,
     readOnly: true,
-    bountyNotification: bountyNotifications[0],
-    onBountyNotificationComplete: () => setBountyNotifications((pending) => pending.slice(1)),
+    payoutNotification: payoutNotifications[0],
+    onPayoutNotificationComplete: () => setPayoutNotifications((pending) => pending.slice(1)),
   });
   const message = getDisplayedTimerMessage(
     timer.activeTimerMessage, timer.activeTimerMessageIndex, messages,
@@ -202,7 +193,7 @@ export default function NetworkViewer() {
             activeTimerMessage={message}
             activeTimerMessageIndex={timer.activeTimerMessageIndex}
             timerMessageCount={messages.length}
-            bountyNotification={bountyNotifications[0]}
+            payoutNotification={payoutNotifications[0]}
             currentLevel={timer.currentLevel}
             headerActions={
               <div className="network-viewer-sound-controls">
