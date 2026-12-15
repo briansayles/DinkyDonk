@@ -12,21 +12,21 @@ import { formatCurrency, getPayoutTimerMessage } from "../../domain/tournament.j
 
 export function getMysteryBountyMessage(tournament, triggered = false) {
   if (!tournament?.bountiesEnabled || !tournament.mysteryBountyEnabled) return "";
-  if (triggered) return "Mystery Bounty is now active!";
+  if (triggered) return "Mystery Bounty is Active!";
   if (tournament.mysteryBountyTrigger === "level") {
     const level = Number(tournament.mysteryBountyLevel);
     return Number.isInteger(level) && level > 0
-      ? `Mystery Bounty activates at the end of Level ${level}`
+      ? `Mystery Bounty Activates at the End of Level ${level}`
       : "";
   }
   if (tournament.mysteryBountyTrigger === "players") {
     const players = Number(tournament.mysteryBountyPlayers);
     return Number.isInteger(players) && players > 0
-      ? `Mystery Bounty activates at ${players.toLocaleString()} ${players === 1 ? "player" : "players"} remaining`
+      ? `Mystery Bounty Activates When ${players.toLocaleString()} ${players === 1 ? "Player" : "Players"} Remain`
       : "";
   }
   return tournament.mysteryBountyTrigger === "inMoney"
-    ? "Mystery Bounty activates when the bubble bursts"
+    ? "Mystery Bounty Activates When the Bubble Bursts"
     : "";
 }
 

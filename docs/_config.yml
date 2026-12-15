@@ -1,28 +1,12 @@
-# ----------------------- #
-#      Main Configs       #
-# ----------------------- #
-
-url: https://briansayles.github.io/DinkyDonk
-title: DinkyDonk Poker Tournament Manager and Timer
+# Site settings
+title: DinkyDonk Poker Tournament Manager and Timer Software
 email: brian.sayles.pe@icloud.com
-author: Brian Sayles
-description: > # "Write an awesome description for your new site here. 
-  DinkyDonk Poker Tournament Manager and Timer for organizing and timing poker tournaments efficiently.
-copyright: 'Copyright &copy; 2026 Brian Sayles. All Rights Reserved.'
-credits: 'Credits: Landing Page is a free to use, open source Bootstrap theme created by <a href="http://startbootstrap.com/">Start Bootstrap</a>.'
+description: > # this means to ignore newlines until "baseurl:"
+baseurl: "" # the subpath of your site, e.g. /blog/
+url: "https://briansayles.github.io/DinkyDonk" # the base hostname & protocol for your site
 
-# ----------------------- #
-#    Jekyll & Plugins     #
-# ----------------------- #
+twitter_username:
+github_username: briansayles
 
 # Build settings
 markdown: kramdown
-permalink: pretty
-
-# ----------------------- #
-#   3rd Party Settings    #
-# ----------------------- #
-
-social:
-  - title: github
-    url: https://github.com/briansayles/DinkyDonk
