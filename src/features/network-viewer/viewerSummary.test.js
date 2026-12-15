@@ -16,7 +16,7 @@ import {
   getNewRevealedMysteryBounties, getNewViewerPayoutNotifications, getViewerSummary,
   updateViewerPayoutNotifications,
 } from "./viewerSummary.js";
-import { getDisplayedTimerMessage, getTimerMessages } from "../timer/timerMessages.js";
+import { getDisplayedTimerMessage, getMysteryBountyMessage, getTimerMessages } from "../timer/timerMessages.js";
 
 test("viewer detects only newly revealed bounties, including simultaneous knockouts", () => {
   const first = { place: 5, timestamp: 100, amount: 10 };
@@ -227,4 +227,17 @@ test("shared timer messages show the average in big blinds and suppress it on br
     getDisplayedTimerMessage(messages[index], index, messages, averageChipstackMessage, 1000, { level: { isBreak: true, bigBlind: 100 } }),
     averageChipstackMessage,
   );
+});
+
+test("mystery bounty trigger message rotates before the average chipstack", () => {
+  const base = { bountiesEnabled: true, mysteryBountyEnabled: true };
+  assert.equal(getMysteryBountyMessage({ ...base, mysteryBountyTrigger: "level", mysteryBountyLevel: 4 }), "Mystery Bounty is active at the end of Level 4");
+  assert.equal(getMysteryBountyMessage({ ...base, mysteryBountyTrigger: "players", mysteryBountyPlayers: 9 }), "Mystery Bounty is active at 9 players remaining");
+  assert.equal(getMysteryBountyMessage({ ...base, mysteryBountyTrigger: "inMoney" }), "Mystery Bounty is active when the bubble bursts");
+  assert.equal(getMysteryBountyMessage({ ...base, mysteryBountyTrigger: "inMoney" }, true), "Mystery Bounty is now active!");
+  assert.equal(getMysteryBountyMessage({ ...base, mysteryBountyEnabled: false, mysteryBountyTrigger: "inMoney" }), "");
+  const { messages } = getTimerMessages({
+    name: "Example", remainingPlayers: 7, averageChipstack: 1000, mysteryBountyMessage: "Bounty!",
+  });
+  assert.deepEqual(messages.slice(-2), ["Bounty!", "Average ChipStack: 1,000"]);
 });

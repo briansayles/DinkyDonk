@@ -10,6 +10,26 @@
 
 import { formatCurrency, getPayoutTimerMessage } from "../../domain/tournament.js";
 
+export function getMysteryBountyMessage(tournament, triggered = false) {
+  if (!tournament?.bountiesEnabled || !tournament.mysteryBountyEnabled) return "";
+  if (triggered) return "Mystery Bounty is now active!";
+  if (tournament.mysteryBountyTrigger === "level") {
+    const level = Number(tournament.mysteryBountyLevel);
+    return Number.isInteger(level) && level > 0
+      ? `Mystery Bounty activates at the end of Level ${level}`
+      : "";
+  }
+  if (tournament.mysteryBountyTrigger === "players") {
+    const players = Number(tournament.mysteryBountyPlayers);
+    return Number.isInteger(players) && players > 0
+      ? `Mystery Bounty activates at ${players.toLocaleString()} ${players === 1 ? "player" : "players"} remaining`
+      : "";
+  }
+  return tournament.mysteryBountyTrigger === "inMoney"
+    ? "Mystery Bounty activates when the bubble bursts"
+    : "";
+}
+
 export function getTimerMessages({
   name,
   startingPlayers,
@@ -21,6 +41,7 @@ export function getTimerMessages({
   payouts,
   remainingPlayers,
   averageChipstack,
+  mysteryBountyMessage = "",
 }) {
   const averageChipstackMessage = averageChipstack > 0
     ? `Average ChipStack: ${averageChipstack.toLocaleString()}`
@@ -35,6 +56,7 @@ export function getTimerMessages({
         totalEntries, effectivePayoutPlaces, allowPayoutOverride, payoutPlaces, payouts,
       }),
       remainingPlayers > 0 ? ` ${remainingPlayers.toLocaleString()} Players Remaining` : "",
+      mysteryBountyMessage,
       averageChipstackMessage,
     ].filter(Boolean),
   };

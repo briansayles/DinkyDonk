@@ -14,7 +14,7 @@ import { formatChipNumber, formatCurrency, isMysteryBountyTriggered, sortChips, 
 import { defaultTimerSettings, normalizeTimerSettings } from "../settings/timerSettings";
 import TimerPanel, { GetDinkyDonkLink, SupportDinkyDonkLink } from "../timer/TimerPanel";
 import TimerIcon from "../timer/TimerIcon";
-import { getDisplayedTimerMessage, getTimerMessages } from "../timer/timerMessages";
+import { getDisplayedTimerMessage, getMysteryBountyMessage, getTimerMessages } from "../timer/timerMessages";
 import { useTimer } from "../timer/useTimer";
 import { getViewerSummary, updateViewerPayoutNotifications } from "./viewerSummary";
 import { getRequestedTournamentId, getTimerWindowName, getTournamentUrl, getViewerShareUrl } from "./viewerShare";
@@ -143,6 +143,7 @@ export default function NetworkViewer() {
     payouts: tournament?.payouts ?? [],
     remainingPlayers: summary?.remainingPlayers ?? 0,
     averageChipstack: summary?.averageChipstack ?? 0,
+    mysteryBountyMessage: getMysteryBountyMessage(tournament),
   });
   const timer = useTimer({
     activeTab: "Timer",
@@ -153,10 +154,6 @@ export default function NetworkViewer() {
     payoutNotification: payoutNotifications[0],
     onPayoutNotificationComplete: () => setPayoutNotifications((pending) => pending.slice(1)),
   });
-  const message = getDisplayedTimerMessage(
-    timer.activeTimerMessage, timer.activeTimerMessageIndex, messages,
-    averageChipstackMessage, summary?.averageChipstack ?? 0, timer.currentLevel,
-  );
   const bountyTriggered = isMysteryBountyTriggered({
     tournament,
     elapsedMs: timer.currentElapsedMs,
@@ -164,6 +161,13 @@ export default function NetworkViewer() {
     remainingPlayers: summary?.remainingPlayers,
     effectivePayoutPlaces: summary?.effectivePayoutPlaces,
   });
+  const displayedMessage = getDisplayedTimerMessage(
+    timer.activeTimerMessage, timer.activeTimerMessageIndex, messages,
+    averageChipstackMessage, summary?.averageChipstack ?? 0, timer.currentLevel,
+  );
+  const message = bountyTriggered && displayedMessage === getMysteryBountyMessage(tournament)
+    ? getMysteryBountyMessage(tournament, true)
+    : displayedMessage;
   const viewerUrl = getViewerShareUrl(window.location, tournamentId ?? tournament?.id);
   const viewerShare = !showNetworkViewerQr ? null : !viewerUrl ? (
     <p className="network-viewer-share-warning">
