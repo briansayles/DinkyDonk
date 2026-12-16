@@ -41,6 +41,7 @@ test("tournament CSV exports include the structure and recorded results", () => 
       },
     ],
     payouts: [20],
+    payoutRoundTo: 5,
     chips: [
       {
         color: "#ffffff",
@@ -58,6 +59,7 @@ test("tournament CSV exports include the structure and recorded results", () => 
   assert.ok(exports.structure.includes('"Championship, ""Final"""'));
   assert.ok(exports.structure.includes('"Chip","1"'));
   assert.ok(exports.structure.includes('"Blind Level","1"'));
+  assert.ok(exports.structure.includes('"Payout Round To","5"'));
   assert.ok(exports.results.includes('"Buy-in","1","Player One"'));
   assert.ok(exports.results.includes('"Bustout","1","Player One"'));
   assert.ok(exports.results.includes('"Payout","1"'));

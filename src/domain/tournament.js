@@ -310,7 +310,7 @@ export function lookupPayoutRoundTo(
   return matchingRow?.roundTo ?? null;
 }
 
-function roundAndBalancePayouts(rawPayouts, totalPrizePool) {
+function roundAndBalancePayouts(rawPayouts, totalPrizePool, payoutRoundTo) {
   if (
     !Array.isArray(rawPayouts) ||
     rawPayouts.length === 0 ||
@@ -337,6 +337,7 @@ function roundAndBalancePayouts(rawPayouts, totalPrizePool) {
     0,
     totalCents,
     averageCents,
+    payoutRoundTo == null ? undefined : Math.round(payoutRoundTo * 100),
   ).map((payout) => payout / 100);
 }
 
@@ -344,7 +345,15 @@ export function calculateDefaultPayouts({
   playersPaid,
   totalPrizePool,
   payoutModel,
+  payoutRoundTo = null,
 }) {
+  if (payoutRoundTo != null) {
+    const cents = payoutRoundTo * 100;
+    if (!Number.isFinite(cents) || cents < 1 || !Number.isSafeInteger(Math.round(cents)) ||
+        Math.abs(cents - Math.round(cents)) > 0.000001) {
+      throw new Error("Invalid payout rounding increment.");
+    }
+  }
   if (
     !Number.isInteger(playersPaid) ||
     playersPaid < 1 ||
@@ -361,7 +370,7 @@ export function calculateDefaultPayouts({
     payoutModel,
   });
   const calculatedPayouts =
-    rawPayouts && roundAndBalancePayouts(rawPayouts, totalPrizePool);
+    rawPayouts && roundAndBalancePayouts(rawPayouts, totalPrizePool, payoutRoundTo);
 
   return (
     calculatedPayouts ?? Array.from({ length: playersPaid }, () => null)
@@ -376,6 +385,7 @@ export function getEffectivePayouts({
   allowPayoutOverride = DEFAULT_ALLOW_PAYOUT_OVERRIDE,
   payoutPlaces = 0,
   payouts = [],
+  payoutRoundTo = null,
 }) {
   const defaultPayoutPlaces = Math.max(
     1,
@@ -392,6 +402,7 @@ export function getEffectivePayouts({
     playersPaid: effectivePayoutPlaces,
     totalPrizePool,
     payoutModel,
+    payoutRoundTo,
   });
   const manualPayouts = Array.from({ length: effectivePayoutPlaces }, (_, index) =>
     Number(payouts[index] ?? 0),
@@ -1122,10 +1133,11 @@ function aestheticallyRound(
     target,
     minCents,
     maxCents,
-    roundingBaseCents = minCents
+    roundingBaseCents = minCents,
+    customIncrement
 ) {
     const increment =
-        getTournamentIncrement(roundingBaseCents);
+        customIncrement ?? getTournamentIncrement(roundingBaseCents);
 
     // Round DOWN first
     const rounded = payouts.map(v => {
@@ -1174,7 +1186,10 @@ function aestheticallyRound(
     }
 
     // Exact penny reconciliation
-    if (diff > 0) {
+    if (diff > 0 && customIncrement != null) {
+        const index = rounded.reduce((best, value, i) => value > rounded[best] ? i : best, 0);
+        rounded[index] += diff;
+    } else if (diff > 0) {
         const order =
             [...rounded.keys()].sort(
                 (a, b) =>

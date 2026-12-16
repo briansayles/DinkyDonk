@@ -344,6 +344,15 @@ export function useTournaments({ invokeCommand = invoke, now = Date.now, reconci
           Number(currentTournament.payouts?.[index] ?? 0),
         ),
       };
+    } else if (field === "payoutRoundTo") {
+      const increment = value.trim() === "" ? null : Number(value);
+      const cents = increment === null ? null : Math.round(increment * 100);
+      if (increment !== null && (!Number.isFinite(increment) || increment <= 0 ||
+          !Number.isSafeInteger(cents) || cents < 1 || Math.abs(increment * 100 - cents) > 0.000001)) {
+        setStorageError("Enter a rounding increment of at least 0.01 with at most two decimal places.");
+        return;
+      }
+      updatedFields = { payoutRoundTo: increment };
     } else if (Object.hasOwn(participantFields, field)) {
       const parsedValue = Number(value);
       if (!Number.isFinite(parsedValue) || parsedValue < 0 || !Number.isInteger(parsedValue) || parsedValue > MAX_PARTICIPANT_COUNT) {
@@ -533,6 +542,7 @@ export function useTournaments({ invokeCommand = invoke, now = Date.now, reconci
       bustouts: [],
       payoutPlaces: 0,
       payouts: [],
+      payoutRoundTo: source.payoutRoundTo ?? null,
       maxPlayersPerTable: normalizeMaxPlayersPerTable(source.maxPlayersPerTable),
       timerIsRunning: false,
       timerStartedAt: null,
@@ -781,7 +791,7 @@ export function useTournaments({ invokeCommand = invoke, now = Date.now, reconci
 
     const nextTournaments = tournaments.map((tournament) =>
       tournament.id === activeTournament.id
-        ? { ...tournament, payoutPlaces: 0, payouts: [] }
+        ? updateBustoutPayouts({ ...tournament, payoutPlaces: 0, payouts: [], payoutRoundTo: null })
         : tournament,
     );
 

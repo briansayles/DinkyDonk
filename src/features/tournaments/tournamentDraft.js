@@ -181,6 +181,7 @@ export function tournamentFromDraft(draft, editingId, existingTournament) {
     bustouts: existingTournament?.bustouts ?? [],
     payoutPlaces: existingTournament?.payoutPlaces ?? 0,
     payouts: existingTournament?.payouts ?? [],
+    payoutRoundTo: existingTournament?.payoutRoundTo ?? null,
     maxPlayersPerTable: normalizeMaxPlayersPerTable(existingTournament?.maxPlayersPerTable),
     timerIsRunning: existingTournament?.timerIsRunning ?? false,
     timerStartedAt: existingTournament?.timerStartedAt ?? null,

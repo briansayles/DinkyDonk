@@ -160,6 +160,7 @@ export function createTournamentCsvExports(tournament) {
     settingRow("Percent Paid", tournament.percentPaid),
     settingRow("Payout Model", tournament.payoutModel),
     settingRow("Allow Payout Override", tournament.allowPayoutOverride),
+    settingRow("Payout Round To", tournament.payoutRoundTo),
     settingRow("Max Players Per Table", normalizeMaxPlayersPerTable(tournament.maxPlayersPerTable)),
     ...chips.map((chip, index) => ({
       Section: "Chip",

@@ -124,6 +124,7 @@ export default function TournamentDirector() {
   const offset = useRef(0);
   const [clockOffset, setClockOffset] = useState(0);
   const [collapsed, setCollapsed] = useState({});
+  const [roundingDraft, setRoundingDraft] = useState(null);
   const invokeCommand = useCallback(async (command, args) => {
     let result;
     const start = Date.now();
@@ -145,7 +146,7 @@ export default function TournamentDirector() {
         const mutableFields = [
           "buyins", "rebuys", "addons", "bounties", "otherPrizePool", "otherChipstack", "bustouts",
           "mysteryBountyPayouts",
-          "payoutPlaces", "payouts", "maxPlayersPerTable", "timerIsRunning",
+          "payoutPlaces", "payouts", "payoutRoundTo", "maxPlayersPerTable", "timerIsRunning",
           "timerStartedAt", "timerElapsedMs", "timerGeneration",
         ];
         const tournament = { ...change.expected };
@@ -319,11 +320,35 @@ export default function TournamentDirector() {
           </table></div>
         </section>
         <section className="td-card">
-          <h3>Payouts <span className="td-heading-actions"><button type="button" disabled={controls.saving || !tournament.allowPayoutOverride} onClick={() => controls.resetPayouts(tournament)}>Reset</button>{collapseButton("payouts")}</span></h3>
+          <h3>Payouts <span className="td-heading-actions"><button type="button" disabled={controls.saving || !tournament.allowPayoutOverride} onClick={() => { setRoundingDraft(null); controls.resetPayouts(tournament); }}>Reset</button>{collapseButton("payouts")}</span></h3>
           <div className="td-card-content" tabIndex={0} role="region" aria-label="Payouts details">
             <div>Players paid {field("payoutPlaces", tournament.payoutPlaces || summary.defaultPayoutPlaces, {
               label: "Number of players paid", max: 1000, disabled: !tournament.allowPayoutOverride, spinner: true,
             })}</div>
+            {!collapsed.payouts && <form className="td-payout-rounding" onSubmit={(event) => {
+              event.preventDefault();
+              const draft = roundingDraft?.id === tournament.id ? roundingDraft : null;
+              controls.updateTournamentField(tournament.id, "payoutRoundTo",
+                draft?.value ?? String(tournament.payoutRoundTo ?? ""), undefined, undefined, undefined,
+                draft?.expected ?? tournament);
+              controls.flushTournamentFieldUpdates();
+              setRoundingDraft(null);
+            }}>
+              <label>Round values to{" "}
+                <input type="number" min="0.01" step="0.01"
+                  value={roundingDraft?.id === tournament.id ? roundingDraft.value : (tournament.payoutRoundTo ?? "")}
+                  placeholder="Automatic" disabled={controls.saving || !tournament.allowPayoutOverride}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setRoundingDraft((current) => ({
+                      id: tournament.id, value,
+                      expected: current?.id === tournament.id ? current.expected : tournament,
+                    }));
+                  }} />
+              </label>
+              <button type="submit" disabled={controls.saving || !tournament.allowPayoutOverride}>Apply</button>
+              <small>Leave blank for automatic rounding. Applies to calculated payouts; manual payouts are unchanged. Any remainder goes to first place.</small>
+            </form>}
             {!collapsed.payouts && <table className="td-payout-table"><thead><tr><th>Place</th><th className="td-number">Payout</th></tr></thead>
               <tbody>{summary.payouts.map((payout, index) => <tr key={index}><th>{index + 1}</th><td className="td-number">{field("payout", payout, {
                 label: `Payout for place ${index + 1}`, step: "any", index,

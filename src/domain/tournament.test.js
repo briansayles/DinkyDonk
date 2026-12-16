@@ -572,6 +572,27 @@ test("calculated payouts use the average to select increments and reconcile the 
   assert.deepEqual(calculate(1, 123.45), [123.45]);
 });
 
+test("custom payout rounding persists across calculations and balances any remainder in first place", () => {
+  const options = {
+    playerCount: 15, totalPrizePool: 1000, percentPaid: 20,
+    payoutModel: "Standard", payoutRoundTo: 100,
+  };
+  assert.deepEqual(getEffectivePayouts(options).payouts, [600, 200, 200]);
+  assert.deepEqual(getEffectivePayouts({ ...options, totalPrizePool: 1003.27 }).payouts, [603.27, 200, 200]);
+  assert.deepEqual(getEffectivePayouts({ ...options, totalPrizePool: 10, payoutRoundTo: 0.29 }).payouts, [5.36, 2.9, 1.74]);
+  assert.deepEqual(getEffectivePayouts({ ...options, payoutRoundTo: 10000 }).payouts, [1000, 0, 0]);
+  assert.deepEqual(getEffectivePayouts({ ...options, payouts: [500, 300, 200] }).payouts, [500, 300, 200]);
+  assert.deepEqual(getEffectivePayouts({ ...options, payoutRoundTo: null }).payouts, [550, 250, 200]);
+  const tournament = {
+    ...options, buyins: Array.from({ length: 15 }, () => ({})), rebuys: [], addons: [],
+    buyinCost: 66.67, otherPrizePool: 0, bustouts: [{ place: 1 }, { place: 2 }],
+  };
+  assert.deepEqual(updateBustoutPayouts(tournament).bustouts.map((item) => item.payout), [600.05, 200]);
+  for (const payoutRoundTo of [0, -1, 0.001, Infinity]) {
+    assert.throws(() => getEffectivePayouts({ ...options, payoutRoundTo }), /Invalid payout rounding/);
+  }
+});
+
 test("bustout payouts count buy-ins as players and add-ons toward the pool", () => {
   const tournament = {
     buyins: Array.from({ length: 38 }, () => ({})),

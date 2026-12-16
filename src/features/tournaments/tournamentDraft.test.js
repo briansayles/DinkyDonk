@@ -32,6 +32,7 @@ test("structure editor groups buyin fields and preserves bounty settings", async
     const original = {
       id: "one", name: "One", levels: [], bounties: [{ name: "Unnamed", timestamp: 1 }],
       mysteryBountyMin: 10, mysteryBountyMax: 100, mysteryBountySkew: 1.1, mysteryBountyPayouts: [10, 20],
+      payoutRoundTo: 5,
     };
     const draft = createTournamentDraft(original);
     const editor = renderToStaticMarkup(createElement(TournamentEditor, { draft }));
@@ -52,6 +53,7 @@ test("structure editor groups buyin fields and preserves bounty settings", async
     assert.equal(saved.mysteryBountyMax, 100);
     assert.equal(saved.mysteryBountySkew, 1.1);
     assert.deepEqual(saved.mysteryBountyPayouts, [10, 20]);
+    assert.equal(saved.payoutRoundTo, 5);
     assert.equal(draft.mysteryBountySkew, "1.1");
     assert.equal(getBountyCostError(draft), "");
     assert.match(getBountyCostError({ ...draft, bountyCost: "-1" }), /non-negative/);

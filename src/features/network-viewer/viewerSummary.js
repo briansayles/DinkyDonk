@@ -45,6 +45,7 @@ export function getViewerSummary(tournament) {
     allowPayoutOverride: tournament.allowPayoutOverride,
     payoutPlaces: tournament.payoutPlaces,
     payouts: tournament.payouts,
+    payoutRoundTo: tournament.payoutRoundTo,
   });
   return {
     totalEntries,

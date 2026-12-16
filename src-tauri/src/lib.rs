@@ -217,6 +217,8 @@ struct Tournament {
     payout_places: u32,
     #[serde(default)]
     payouts: Vec<f64>,
+    #[serde(default)]
+    payout_round_to: Option<f64>,
     #[serde(default = "default_percent_paid")]
     percent_paid: f64,
     #[serde(default = "default_payout_model")]
@@ -406,6 +408,7 @@ fn default_tournament_structure() -> Tournament {
         bustouts_newest_first: true,
         payout_places: 0,
         payouts: Vec::new(),
+        payout_round_to: None,
         percent_paid: default_percent_paid(),
         payout_model: default_payout_model(),
         allow_payout_override: default_allow_payout_override(),

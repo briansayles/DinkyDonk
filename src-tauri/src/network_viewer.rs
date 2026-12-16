@@ -100,6 +100,7 @@ struct ViewerTournament {
     allow_payout_override: bool,
     payout_places: u32,
     payouts: Vec<f64>,
+    payout_round_to: Option<f64>,
     max_players_per_table: u32,
 }
 
@@ -324,6 +325,7 @@ fn viewer_snapshot(
         allow_payout_override: tournament.allow_payout_override,
         payout_places: tournament.payout_places,
         payouts: tournament.payouts,
+        payout_round_to: tournament.payout_round_to,
         max_players_per_table: tournament.max_players_per_table,
     })
 }
@@ -588,6 +590,7 @@ fn validate_director_update(update: &DirectorUpdate) -> Result<(), String> {
         "bustouts",
         "payoutPlaces",
         "payouts",
+        "payoutRoundTo",
         "maxPlayersPerTable",
         "timerIsRunning",
         "timerStartedAt",
@@ -617,6 +620,11 @@ fn validate_director_update(update: &DirectorUpdate) -> Result<(), String> {
             .iter()
             .any(|n| !n.is_finite() || *n < 0.0)
         || t.payouts.iter().any(|n| !n.is_finite() || *n < 0.0)
+        || t.payout_round_to.is_some_and(|n| {
+            let cents = n * 100.0;
+            !n.is_finite() || n <= 0.0 || cents > 9_007_199_254_740_991.0
+                || cents < 1.0 || (cents - cents.round()).abs() > 0.000001
+        })
         || t.mystery_bounty_payouts.as_ref().is_some_and(|payouts| {
             payouts.len() > 100_000 || payouts.iter().any(|n| !n.is_finite() || *n < 0.0)
         })
@@ -638,7 +646,8 @@ fn validate_director_update(update: &DirectorUpdate) -> Result<(), String> {
     }
     if !t.allow_payout_override
         && (t.payout_places != update.expected.payout_places
-            || t.payouts != update.expected.payouts)
+            || t.payouts != update.expected.payouts
+            || t.payout_round_to != update.expected.payout_round_to)
     {
         return Err("Payout overrides are disabled.".into());
     }
@@ -1429,6 +1438,49 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn payout_rounding_is_saved_validated_and_shared_with_viewers() {
+        let mut connection = storage::open(std::path::Path::new(":memory:")).unwrap();
+        let initial = fixture_data();
+        let mut expected = serde_json::to_value(&initial.tournaments[0]).unwrap();
+        let id = expected["id"].as_str().unwrap().to_string();
+        expected.as_object_mut().unwrap().remove("payoutRoundTo");
+        let tournament: Tournament = serde_json::from_value(expected).unwrap();
+        assert!(tournament.payout_round_to.is_none());
+        let expected = serde_json::to_value(&tournament).unwrap();
+        storage::apply_changes(
+            &mut connection,
+            &[storage::TournamentChange::Create { tournament }],
+            Some(&storage::ActiveTournamentChange { expected: None, value: Some(id.clone()) }),
+        ).unwrap();
+
+        for value in [0.0, -1.0, 0.001] {
+            let mut invalid = expected.clone();
+            invalid["payoutRoundTo"] = value.into();
+            let body = serde_json::to_vec(&serde_json::json!({ "expected": expected, "tournament": invalid })).unwrap();
+            assert_eq!(execute_director(&mut connection, &Method::Post, &body, None).unwrap_err().0, 400);
+        }
+        let mut updated = expected.clone();
+        updated["payoutRoundTo"] = 5.0.into();
+        let body = serde_json::to_vec(&serde_json::json!({ "expected": expected, "tournament": updated })).unwrap();
+        let saved: serde_json::Value = serde_json::from_slice(
+            &execute_director(&mut connection, &Method::Post, &body, None).unwrap(),
+        ).unwrap();
+        assert_eq!(saved["data"]["tournaments"][0]["payoutRoundTo"], 5.0);
+        let data = storage::load(&mut connection).unwrap();
+        let snapshot = serde_json::to_value(viewer_snapshot(data, 0.0, Some(&id)).unwrap()).unwrap();
+        assert_eq!(snapshot["payoutRoundTo"], 5.0);
+
+        let mut locked = saved["data"]["tournaments"][0].clone();
+        locked["allowPayoutOverride"] = false.into();
+        let mut changed = locked.clone();
+        changed["payoutRoundTo"] = 10.0.into();
+        let update: DirectorUpdate = serde_json::from_value(serde_json::json!({
+            "expected": locked, "tournament": changed
+        })).unwrap();
+        assert!(validate_director_update(&update).is_err());
     }
 
     #[test]

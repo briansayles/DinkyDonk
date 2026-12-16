@@ -63,6 +63,8 @@ th, td { padding: .3rem; border-bottom: 1px solid #405461; }
 .td-entries-table .td-bounty-spacer td { height: 1.2em; padding: 0; border: 0; }
 .td-number { text-align: right; font-variant-numeric: tabular-nums; }
 .td-number input { text-align: right; font-variant-numeric: tabular-nums; }
+.td-payout-rounding { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-top: .5rem; }
+.td-payout-rounding small { flex-basis: 100%; }
 .td-payout-total { text-align: right; font-variant-numeric: tabular-nums; }
 .td-payout-match { margin-left: .3rem; color: #55e878; }
 .td-error, [role=alert] { color: #ffb4a9; }

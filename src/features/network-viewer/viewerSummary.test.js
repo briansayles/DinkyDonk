@@ -88,6 +88,7 @@ test("viewer totals use aggregate records and exclude disabled entry types", () 
     percentPaid: 20, payoutModel: "Standard", allowPayoutOverride: false,
     payoutPlaces: 0, payouts: [], maxPlayersPerTable: 3,
   });
+
   assert.equal(summary.totalEntries, 12);
   assert.equal(summary.totalPrizePool, 250);
   assert.equal(summary.totalChipsInPlay, 12000);
@@ -95,6 +96,17 @@ test("viewer totals use aggregate records and exclude disabled entry types", () 
   assert.equal(summary.averageChipstack, 1714);
   assert.equal(summary.tableCount, 3);
   assert.equal(summary.effectivePayoutPlaces, 2);
+});
+
+test("viewer payouts honor the saved rounding increment", () => {
+  const tournament = {
+    buyinCount: 15, buyinCost: 66.67, startingChipstack: 1000,
+    rebuyCount: 0, addonCount: 0, rebuysAllowed: false, addonsAllowed: false,
+    otherPrizePool: 0, otherChipstack: 0, bustoutCount: 0,
+    percentPaid: 20, payoutModel: "Standard", allowPayoutOverride: true,
+    payoutPlaces: 0, payouts: [], payoutRoundTo: 100,
+  };
+  assert.deepEqual(getViewerSummary(tournament).payouts, [600.05, 200, 200]);
 });
 
 test("bounty pool is separate from main payouts and chips in all modes", () => {
