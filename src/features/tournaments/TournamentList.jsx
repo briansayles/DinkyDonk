@@ -17,6 +17,7 @@ import {
   getMaxChipSupportedPlayers,
 } from "../../domain/tournament";
 import DirectorClapboardIcon from "../td/DirectorClapboardIcon";
+import { MYSTERY_BOUNTY_SKEW_DESCRIPTION } from "./tournamentDraft";
 
 function TournamentActionIcon({ name }) {
   return (
@@ -241,6 +242,57 @@ export default function TournamentList({
                           <dt>Rebuy Chipstack</dt>
                           <dd>{tournament.rebuyChipstack == null ? "" : formatChipNumber(tournament.rebuyChipstack)}</dd>
                         </div>
+                      </dl>
+                      <h4 className="tournament-card-section-title">Bounty Settings</h4>
+                      <dl className="tournament-details">
+                        <div>
+                          <dt>Bounties Enabled?</dt>
+                          <dd>{tournament.bountiesEnabled ? "Yes" : "No"}</dd>
+                        </div>
+                        {tournament.bountiesEnabled && (
+                          <>
+                            <div>
+                              <dt>Bounty Cost</dt>
+                              <dd>{tournament.bountyCost == null ? "" : formatCurrency(tournament.bountyCost)}</dd>
+                            </div>
+                            <div>
+                              <dt>Mandatory for each buy-in?</dt>
+                              <dd>{tournament.bountyMandatory ? "Yes" : "No"}</dd>
+                            </div>
+                            <div>
+                              <dt>Mystery Bounty</dt>
+                              <dd>{tournament.mysteryBountyEnabled ? "Yes" : "No"}</dd>
+                            </div>
+                            {tournament.mysteryBountyEnabled && (
+                              <>
+                                <div>
+                                  <dt>Trigger</dt>
+                                  <dd>
+                                    {tournament.mysteryBountyTrigger === "level" && (
+                                      <>At the end of level {tournament.mysteryBountyLevel}</>
+                                    )}
+                                    {tournament.mysteryBountyTrigger === "players" && (
+                                      <>When down to {tournament.mysteryBountyPlayers} players</>
+                                    )}
+                                    {tournament.mysteryBountyTrigger === "inMoney" && "When in the money"}
+                                  </dd>
+                                </div>
+                                <div>
+                                  <dt>Minimum bounty</dt>
+                                  <dd>{tournament.mysteryBountyMin == null ? "" : formatCurrency(tournament.mysteryBountyMin)}</dd>
+                                </div>
+                                <div>
+                                  <dt>Maximum bounty</dt>
+                                  <dd>{tournament.mysteryBountyMax == null ? "" : formatCurrency(tournament.mysteryBountyMax)}</dd>
+                                </div>
+                                <div title={MYSTERY_BOUNTY_SKEW_DESCRIPTION}>
+                                  <dt>Skew</dt>
+                                  <dd>{tournament.mysteryBountySkew}</dd>
+                                </div>
+                              </>
+                            )}
+                          </>
+                        )}
                       </dl>
                       <div className="tournament-chips">
                         <h4 className="tournament-card-section-title">

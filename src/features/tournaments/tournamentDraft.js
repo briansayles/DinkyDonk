@@ -24,6 +24,7 @@ export const MYSTERY_BOUNTY_TRIGGER_ERROR = "Mystery bounty trigger must be a wh
 export const MYSTERY_BOUNTY_LEVEL_ERROR = "Mystery bounty level must match a blind level in the structure.";
 export const MYSTERY_BOUNTY_AMOUNTS_ERROR = "Mystery bounty minimum and maximum must be non-negative whole numbers.";
 export const MYSTERY_BOUNTY_SKEW_ERROR = "Mystery bounty skew must be between 0.1 and 4 in increments of 0.1.";
+export const MYSTERY_BOUNTY_SKEW_DESCRIPTION = "Controls how unevenly the mystery bounty pool is distributed. Lower values tend to produce similar amounts; higher values tend to produce a few larger bounties and more smaller ones. Values in the 1.5 to 2.0 range produce typical mystery bounty distributions. The pool and minimum and maximum amounts also affect the result.";
 
 export function getMysteryBountySettingsError(draft) {
   for (const value of [draft.mysteryBountyMin, draft.mysteryBountyMax]) {

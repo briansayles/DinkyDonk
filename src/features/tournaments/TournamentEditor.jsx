@@ -31,6 +31,7 @@ import {
   PAYOUT_MODELS,
 } from "../../domain/tournament";
 import CurrencyInput from "../../components/CurrencyInput";
+import { MYSTERY_BOUNTY_SKEW_DESCRIPTION } from "./tournamentDraft";
 
 const SMALL_LEVEL_CHANGE_WARNING =
   "Small change from previous level. Consider removing this level or the previous one.";
@@ -302,10 +303,11 @@ export default function TournamentEditor({
                             }))}
                           />
                         </label>
-                        <label className="form-field">
+                        <label className="form-field" title={MYSTERY_BOUNTY_SKEW_DESCRIPTION}>
                           Skew
                           <input
                             type="number" min="0.1" max="4" step="0.1" required
+                            title={MYSTERY_BOUNTY_SKEW_DESCRIPTION}
                             value={draft.mysteryBountySkew}
                             disabled={saving || !draft.bountiesEnabled}
                             onChange={(event) => setDraft((current) => ({

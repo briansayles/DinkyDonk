@@ -23,6 +23,57 @@ test("each tournament director button opens its own tournament and is disabled w
     appType: "custom",
     logLevel: "silent",
   });
+
+  test("expanded tournaments show the applicable bounty settings", async () => {
+    const server = await createServer({
+      configFile: false,
+      plugins: [react()],
+      server: { middlewareMode: true },
+      appType: "custom",
+      logLevel: "silent",
+    });
+    try {
+      const { default: TournamentList } = await server.ssrLoadModule(
+        "/src/features/tournaments/TournamentList.jsx",
+      );
+      const { formatCurrency } = await server.ssrLoadModule("/src/domain/tournament.js");
+      const tournament = {
+        id: "one", name: "First", levels: [], chips: [],
+        bountiesEnabled: true, bountyCost: 0, bountyMandatory: true,
+        mysteryBountyEnabled: true, mysteryBountyTrigger: "level", mysteryBountyLevel: 4,
+        mysteryBountyPlayers: 12, mysteryBountyMin: 0, mysteryBountyMax: 100,
+        mysteryBountySkew: 1.2,
+      };
+      const render = (changes = {}, expanded = true) => renderToStaticMarkup(createElement(TournamentList, {
+        tournaments: [{ ...tournament, ...changes }],
+        expandedTournamentId: expanded ? "one" : null,
+      }));
+
+      assert.doesNotMatch(render({}, false), /Bounty Settings/);
+      const disabled = render({ bountiesEnabled: false });
+      assert.match(disabled, /<dt>Bounties Enabled\?<\/dt><dd>No<\/dd>/);
+      assert.doesNotMatch(disabled, /<dt>Bounty Cost<\/dt>|<dt>Mystery Bounty<\/dt>/);
+      const regular = render({ mysteryBountyEnabled: false, bountyMandatory: false });
+      assert.match(regular, /<dt>Mandatory for each buy-in\?<\/dt><dd>No<\/dd>/);
+      assert.match(regular, /<dt>Mystery Bounty<\/dt><dd>No<\/dd>/);
+      assert.doesNotMatch(regular, /<dt>Trigger<\/dt>/);
+
+      const level = render();
+      assert.ok(level.includes(`<dt>Bounty Cost</dt><dd>${formatCurrency(0)}</dd>`));
+      assert.match(level, /<dt>Mandatory for each buy-in\?<\/dt><dd>Yes<\/dd>/);
+      assert.match(level, /<dt>Mystery Bounty<\/dt><dd>Yes<\/dd>/);
+      assert.match(level, /At the end of level 4/);
+      assert.ok(level.includes(`<dt>Minimum bounty</dt><dd>${formatCurrency(0)}</dd>`));
+      assert.ok(level.includes(`<dt>Maximum bounty</dt><dd>${formatCurrency(100)}</dd>`));
+      assert.match(level, /title="Controls how unevenly the mystery bounty pool is distributed\.[^"]*Lower values[^"]*higher values[^"]*"><dt>Skew<\/dt>/);
+      assert.match(level, /<dt>Skew<\/dt><dd>1.2<\/dd>/);
+      assert.match(render({ mysteryBountyTrigger: "players" }), /When down to 12 players/);
+      assert.match(render({ mysteryBountyTrigger: "inMoney" }), /When in the money/);
+      assert.match(render({ bountyCost: null }), /<dt>Bounty Cost<\/dt><dd><\/dd>/);
+    } finally {
+      await server.close();
+    }
+  });
   try {
     const { default: TournamentList } = await server.ssrLoadModule(
       "/src/features/tournaments/TournamentList.jsx",

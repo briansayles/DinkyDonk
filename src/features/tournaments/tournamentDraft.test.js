@@ -73,6 +73,7 @@ test("structure editor groups buyin fields and preserves bounty settings", async
     assert.match(markup, /Minimum bounty<input type="number" min="0" max="9007199254740991" step="1"/);
     assert.match(markup, /Maximum bounty<input type="number" min="0" max="9007199254740991" step="1"/);
     assert.match(markup, /Skew<input type="number" min="0.1" max="4" step="0.1"/);
+    assert.match(markup, /Skew<input[^>]*title="Controls how unevenly the mystery bounty pool is distributed\.[^"]*Lower values[^"]*higher values/);
     assert.equal(getMysteryBountySettingsError(draft), "");
     for (const invalid of ["", "-1", "1.5", "9007199254740992"]) {
       assert.match(getMysteryBountySettingsError({ ...draft, mysteryBountyMin: invalid }), /whole numbers/);
