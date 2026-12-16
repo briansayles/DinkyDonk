@@ -42,7 +42,7 @@ export default function NetworkViewer() {
   }, [tournament]);
 
   useEffect(() => {
-    // Lets the director's "View timer" link find and reuse this tab.
+    // Lets the director's "Open timer" link find and reuse this tab.
     window.name = getTimerWindowName(tournamentId);
   }, [tournamentId]);
 

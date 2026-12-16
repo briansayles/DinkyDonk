@@ -17,7 +17,9 @@ import {
   getMaxChipSupportedPlayers,
 } from "../../domain/tournament";
 import DirectorClapboardIcon from "../td/DirectorClapboardIcon";
+import TimerIcon from "../timer/TimerIcon";
 import { MYSTERY_BOUNTY_SKEW_DESCRIPTION } from "./tournamentDraft";
+import TournamentPrintButton from "./TournamentPrint";
 
 function TournamentActionIcon({ name }) {
   return (
@@ -45,12 +47,6 @@ function TournamentActionIcon({ name }) {
         <>
           <path d="M13 21H5V3h8l4 4v5M13 3v5h4M17 13v8m-3-3 3 3 3-3" />
           <text x="6" y="16" fill="currentColor" stroke="none" fontSize="5" fontWeight="700">CSV</text>
-        </>
-      )}
-      {name === "timer" && (
-        <>
-          <circle cx="12" cy="12" r="9" />
-          <path d="M12 7v5l3 2" />
         </>
       )}
       {name === "delete" && (
@@ -137,7 +133,7 @@ export default function TournamentList({
                             title="Open tournament timer"
                             onClick={() => onOpenViewer(tournament.id)}
                           >
-                            <TournamentActionIcon name="timer" />
+                            <TimerIcon name="timer" className="tournament-card-action-icon" />
                           </button>
                           <button
                             className="tournament-card-action"
@@ -149,6 +145,7 @@ export default function TournamentList({
                           >
                             <TournamentActionIcon name="export" />
                           </button>
+                          <TournamentPrintButton tournament={tournament} disabled={saving} />
                           <button
                             className="tournament-card-action tournament-card-delete"
                             type="button"

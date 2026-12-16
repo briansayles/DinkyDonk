@@ -268,11 +268,12 @@ export function useTournaments({ invokeCommand = invoke, now = Date.now, reconci
     return operation;
   }
 
-  function flushTournamentFieldUpdates() {
+  function flushTournamentFieldUpdates({ checkQueuedResult = false } = {}) {
     window.clearTimeout(fieldUpdateTimeoutRef.current);
     fieldUpdateTimeoutRef.current = null;
     if (!pendingFieldUpdatesRef.current) {
-      return saveQueueRef.current.then(() => true);
+      const waitForResult = checkQueuedResult && savingRef.current;
+      return saveQueueRef.current.then((saved) => !waitForResult || saved !== false);
     }
     if (!loadedSuccessfullyRef.current) {
       setStorageError("Tournament changes cannot be saved until the database has been loaded.");

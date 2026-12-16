@@ -75,6 +75,7 @@ test("bustouts capture current level, playing time and sequential places", () =>
     name: "Unnamed",
     timestamp: 6_500,
     blinds: { smallBlind: 20, bigBlind: 40, ante: 4 },
+    blindLevel: 2,
     elapsedSeconds: 75,
     place,
     timerGeneration: 0,
@@ -93,10 +94,13 @@ test("breaks, pauses, timer boundaries and completion are captured correctly", (
   const record = (timerElapsedMs, overrides = {}) =>
     resizeBustouts({ ...tournament, timerIsRunning: false, timerElapsedMs, ...overrides }, 1, 200_000)[0];
   assert.equal(record(0).elapsedSeconds, 0);
+  assert.equal(record(0).blindLevel, 1);
   assert.deepEqual(record(59_999).blinds, { smallBlind: 10, bigBlind: 20, ante: 2 });
   assert.deepEqual(record(60_000).blinds, { smallBlind: 10, bigBlind: 20, ante: 2 });
   assert.equal(record(75_000).elapsedSeconds, 60);
+  assert.equal(record(75_000).blindLevel, 1);
   assert.deepEqual(record(90_000).blinds, { smallBlind: 20, bigBlind: 40, ante: 4 });
+  assert.equal(record(90_000).blindLevel, 2);
   assert.equal(record(150_000).elapsedSeconds, 120);
   assert.deepEqual(record(150_000).blinds, { smallBlind: 20, bigBlind: 40, ante: 4 });
   assert.equal(record(200_000).elapsedSeconds, 170);
@@ -121,6 +125,7 @@ test("bustouts during breaks use the preceding timed blinds and playing time", (
   for (const timestamp of [1_000, 41_000, 55_999]) {
     const bustout = resizeBustouts(duringBreak, 1, timestamp)[0];
     assert.deepEqual(bustout.blinds, { smallBlind: 10, bigBlind: 20, ante: 2 });
+    assert.equal(bustout.blindLevel, 1);
     assert.equal(bustout.elapsedSeconds, 60);
     assert.equal(bustout.timestamp, timestamp);
   }
@@ -131,6 +136,7 @@ test("bustouts during breaks use the preceding timed blinds and playing time", (
     timerElapsedMs: 30_000,
   };
   assert.equal(resizeBustouts(beforeFirstBlind, 1, 200_000)[0].blinds, null);
+  assert.equal(resizeBustouts(beforeFirstBlind, 1, 200_000)[0].blindLevel, null);
 });
 
 test("overtime bustouts use the last timed blind level and exclude scheduled breaks", () => {
@@ -149,6 +155,7 @@ test("overtime bustouts use the last timed blind level and exclude scheduled bre
   const bustout = resizeBustouts(overtime, 1, 21_500)[0];
   assert.equal(bustout.elapsedSeconds, 80);
   assert.deepEqual(bustout.blinds, { smallBlind: 10, bigBlind: 20, ante: 2 });
+  assert.equal(bustout.blindLevel, 1);
   assert.deepEqual(getTournamentEndTimerState(overtime, 4, 21_500), {
     timerElapsedMs: 110_500,
     timerStartedAt: null,

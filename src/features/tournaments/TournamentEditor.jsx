@@ -45,13 +45,16 @@ export default function TournamentEditor({
   editingId,
   insertLevelAfter,
   insertLevelBefore,
+  leaving = false,
+  onAutoSave,
   onDone,
   saveTournament,
-  saving,
+  saving: isSaving,
   setDraft,
   setEditingId,
   updateLevel,
 }) {
+  const saving = leaving || (isSaving && !autoSave);
   const [startingChipstackFocused, setStartingChipstackFocused] = useState(false);
   const startingChipstackRef = useRef(null);
   const levelDurationDialogRef = useRef(null);
@@ -103,6 +106,7 @@ export default function TournamentEditor({
         level.isBreak ? level : { ...level, duration },
       ),
     }));
+    if (autoSave) onAutoSave();
     levelDurationDialogRef.current.close();
   }
 
@@ -112,6 +116,13 @@ export default function TournamentEditor({
               <>
               <form
                 className="tournament-form"
+                onBlur={(event) => {
+                  if (autoSave && ["INPUT", "TEXTAREA", "SELECT"].includes(event.target.tagName)) onAutoSave();
+                }}
+                onClick={(event) => {
+                  const button = event.target.closest("button");
+                  if (autoSave && button && !button.hasAttribute("data-skip-autosave")) onAutoSave();
+                }}
                 onSubmit={autoSave
                   ? (event) => event.preventDefault()
                   : saveTournament}
@@ -1113,7 +1124,8 @@ export default function TournamentEditor({
                     <button
                       className="danger-button"
                       type="button"
-                      disabled={saving}
+                      disabled={saving || isSaving}
+                      data-skip-autosave
                       onClick={() => deleteTournament(editingId)}
                     >
                       Delete structure
@@ -1123,9 +1135,9 @@ export default function TournamentEditor({
                     {autoSave ? (
                       <>
                         <span className="settings-save-status" role="status">
-                          {saving ? "Saving changes…" : "Changes save automatically."}
+                          {isSaving ? "Saving changes…" : "Changes save when you leave a field."}
                         </span>
-                        <button type="button" disabled={saving} onClick={onDone}>
+                        <button type="button" disabled={leaving} data-skip-autosave onClick={onDone}>
                           Done
                         </button>
                       </>

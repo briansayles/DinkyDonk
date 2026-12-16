@@ -8,10 +8,10 @@
  * <https://www.gnu.org/licenses/agpl-3.0.html> for details.
  */
 
-export default function TimerIcon({ name }) {
+export default function TimerIcon({ name, className = "timer-icon" }) {
   return (
     <svg
-      className="timer-icon"
+      className={className}
       viewBox="0 0 24 24"
       aria-hidden="true"
       focusable="false"
@@ -39,8 +39,8 @@ export default function TimerIcon({ name }) {
       )}
       {name === "timer" && (
         <>
-          <circle cx="12" cy="13.5" r="7.5" fill="none" stroke="currentColor" strokeWidth="2" />
-          <path d="M12 9.5v4l2.5 1.5M9.5 3h5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+          <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="1.8" />
+          <path d="M12 7v5l3 2" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
         </>
       )}
       {name === "collapse" && (

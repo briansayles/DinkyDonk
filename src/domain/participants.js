@@ -120,13 +120,17 @@ export function resizeBustouts(tournament, count, timestamp = Date.now()) {
     playingMs += remaining;
   }
   const currentLevel = getCurrentLevel(levels, elapsed);
-  const level = currentLevel && !currentLevel.level.isBreak
-    ? currentLevel.level
-    : totalDuration > 0
-      ? levels.slice(0, currentLevel?.index ?? levels.length).reverse().find(
-        (candidate) => !candidate.isBreak && getLevelDurationMs(candidate) > 0,
-      )
-      : null;
+  let levelIndex = currentLevel && !currentLevel.level.isBreak ? currentLevel.index : -1;
+  if (levelIndex < 0 && totalDuration > 0) {
+    for (let index = (currentLevel?.index ?? levels.length) - 1; index >= 0; index -= 1) {
+      if (!levels[index].isBreak && getLevelDurationMs(levels[index]) > 0) {
+        levelIndex = index;
+        break;
+      }
+    }
+  }
+  const level = levelIndex >= 0 ? levels[levelIndex] : null;
+  const blindLevel = level ? levels.slice(0, levelIndex + 1).filter((item) => !item.isBreak).length : null;
   const blinds = level && !level.isBreak
     ? {
         smallBlind: level.smallBlind ?? null,
@@ -137,6 +141,7 @@ export function resizeBustouts(tournament, count, timestamp = Date.now()) {
   const newBustouts = resized.slice(bustouts.length).map((record, index) => ({
     ...record,
     blinds,
+    blindLevel,
     elapsedSeconds: Math.floor(playingMs / 1000),
     place: startingPlayers - bustouts.length - index,
     timerGeneration: tournament.timerGeneration ?? 0,

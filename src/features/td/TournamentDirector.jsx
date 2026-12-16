@@ -20,6 +20,7 @@ import TimerIcon from "../timer/TimerIcon";
 import { useTimer } from "../timer/useTimer";
 import { useTournaments } from "../tournaments/useTournaments";
 import MysteryBountyDialog from "../tournaments/MysteryBountyDialog";
+import { openTournamentPrintWindow } from "../tournaments/printWindow";
 import { getViewerSummary } from "../network-viewer/viewerSummary";
 import { getDirectorShareUrl, getRequestedTournamentId, getTimerWindowName, getTournamentPageUrl, getTournamentUrl } from "../network-viewer/viewerShare";
 import { getHostClockOffset } from "./directorClock";
@@ -125,6 +126,7 @@ export default function TournamentDirector() {
   const [clockOffset, setClockOffset] = useState(0);
   const [collapsed, setCollapsed] = useState({});
   const [roundingDraft, setRoundingDraft] = useState(null);
+  const [printError, setPrintError] = useState("");
   const invokeCommand = useCallback(async (command, args) => {
     let result;
     const start = Date.now();
@@ -221,6 +223,31 @@ export default function TournamentDirector() {
     </button>;
   }
 
+  async function printReport(report) {
+    setPrintError("");
+    try {
+      const params = new URLSearchParams({ tournament: tournament.id, report });
+      await openTournamentPrintWindow(window, `/tournament-print.html?${params}`,
+        () => controls.flushTournamentFieldUpdates({ checkQueuedResult: true }));
+    } catch (error) {
+      console.error("Could not open the tournament report.", error);
+      setPrintError("Could not open the tournament report. Check your browser's pop-up settings and try again.");
+    }
+  }
+
+  async function goHome(event) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    try {
+      if (await controls.flushTournamentFieldUpdates({ checkQueuedResult: true })) {
+        window.location.assign("/app");
+      }
+    } catch (error) {
+      console.error("Could not save tournament changes before leaving.", error);
+      controls.setStorageError("Could not save tournament changes before leaving. Please try again.");
+    }
+  }
+
   return <main className="td-page">
     <MysteryBountyDialog notifications={controls.payoutNotifications}
       onDismiss={controls.dismissPayoutNotification} />
@@ -234,7 +261,14 @@ export default function TournamentDirector() {
         <h1>Tournament Director</h1>
       </div>
       <div className="td-header-actions">
-        {(tournamentId ?? tournament?.id) && <a className="td-timer-link" href={getTournamentPageUrl("", tournamentId ?? tournament?.id)} target={getTimerWindowName(tournamentId ?? tournament?.id)}><TimerIcon name="timer" />View timer</a>}
+        <a className="td-home-button" href="/app" aria-label="Home" title="Home" onClick={goHome}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+            strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+            <path d="M3 10.5 12 3l9 7.5M5 9v11h14V9M9 20v-6h6v6" />
+          </svg>
+        </a>
+        {tournament && <button type="button" disabled={controls.saving || Boolean(controls.storageError)} onClick={() => printReport("summary")}>Print summary</button>}
+        {(tournamentId ?? tournament?.id) && <a className="td-timer-link" href={getTournamentPageUrl("", tournamentId ?? tournament?.id)} target={getTimerWindowName(tournamentId ?? tournament?.id)}><span className="td-timer-button"><TimerIcon name="timer" /></span></a>}
         {directorUrl ? (
           <a className="td-share" href={directorUrl} aria-label={`Open tournament director on mobile at ${directorUrl}`}>
             <QRCodeSVG value={directorUrl} size={112} marginSize={4} aria-hidden="true" />
@@ -245,6 +279,7 @@ export default function TournamentDirector() {
         )}
       </div>
     </header>
+    {printError && <p className="td-error" role="alert">{printError}</p>}
     {controls.mysteryBountyError && <p className="td-error" role="alert">{controls.mysteryBountyError}</p>}
     {controls.storageError && <div>
       <p className="td-error" role="alert">{controls.storageError}</p>
@@ -291,7 +326,7 @@ export default function TournamentDirector() {
         </div>
         <div className="td-timer-display">
           <p className="td-clock">{formatClock(timer.currentLevel?.remainingMs ?? 0)}</p>
-          <p>{timer.currentLevel ? (timer.currentLevel.level.isBreak ? "Break" : formatBlinds(
+          <p className="td-clock">{timer.currentLevel ? (timer.currentLevel.level.isBreak ? "Break" : formatBlinds(
             timer.currentLevel.level.smallBlind, timer.currentLevel.level.bigBlind, timer.currentLevel.level.ante,
           )) : "No timed levels"}</p>
         </div>
@@ -368,7 +403,11 @@ export default function TournamentDirector() {
           </div>
         </section>
         <section className="td-card">
-          <h3>Tables <button type="button" disabled={controls.saving} onClick={() => controls.resetTables(tournament)}>Reset</button></h3>
+          <h3>Tables <span className="td-heading-actions">
+            <button type="button" disabled={controls.saving || Boolean(controls.storageError) || summary.remainingPlayers === 0}
+              onClick={() => printReport("seating")}>Print seating chart</button>
+            <button type="button" disabled={controls.saving} onClick={() => controls.resetTables(tournament)}>Reset</button>
+          </span></h3>
           <div className="td-card-content" tabIndex={0} role="region" aria-label="Tables details">
             <div>Max per table {field("maxPlayersPerTable", maxPerTable, { label: "Maximum players per table", spinner: true })}</div>
             <p>{tableCount.toLocaleString()} {tableCount === 1 ? "table" : "tables"}; {summary.remainingPlayers.toLocaleString()} players</p>

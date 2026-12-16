@@ -25,7 +25,8 @@ body { margin: 0; }
 .td-brand-icon { display: block; width: 4.875rem; height: 4.875rem; flex: 0 0 auto; }
 .td-header-actions { display: flex; min-width: 0; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .75rem; }
 .td-timer-link { display: flex; flex-direction: column; align-items: center; gap: .2rem; }
-.td-timer-link .timer-icon { width: 2rem; height: 2rem; }
+.td-timer-button, .td-home-button { display: grid; width: 2.5rem; height: 2.5rem; flex: 0 0 auto; place-items: center; }
+.td-timer-link .timer-icon, .td-home-button svg { display: block; width: 1.35rem; height: 1.35rem; }
 .td-share { display: flex; width: min(112px, 24vw); flex: 0 0 auto; flex-direction: column; align-items: center; gap: .2rem; font-size: .75rem; line-height: 1.15; text-align: center; }
 .td-share svg { display: block; width: 100%; height: auto; }
 .td-share-warning { max-width: 9rem; margin: 0; font-size: .75rem; text-align: center; }
@@ -34,7 +35,8 @@ h3 { display: flex; justify-content: space-between; align-items: center; gap: .4
 .td-heading-actions { display: flex; gap: .4rem; }
 a { color: #8bd1ff; }
 button, input { font: inherit; }
-button { background: #244b63; color: white; border: 1px solid #6c94a7; border-radius: .35rem; padding: .5rem .75rem; cursor: pointer; }
+button, .td-timer-button, .td-home-button { background: #244b63; color: white; border: 1px solid #6c94a7; border-radius: .35rem; }
+button { padding: .5rem .75rem; cursor: pointer; }
 button:disabled { opacity: .5; cursor: not-allowed; }
 input[type=number] { width: 7rem; max-width: 100%; padding: .4rem; border: 1px solid #78909c; border-radius: .3rem; background: #101923; color: white; }
 .td-spinner { display: inline-flex; align-items: center; gap: .2rem; }

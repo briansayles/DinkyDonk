@@ -36,6 +36,15 @@ test("structure editor groups buyin fields and preserves bounty settings", async
     };
     const draft = createTournamentDraft(original);
     const editor = renderToStaticMarkup(createElement(TournamentEditor, { draft }));
+    const savingEditor = renderToStaticMarkup(createElement(TournamentEditor, {
+      draft, autoSave: true, saving: true,
+    }));
+    assert.match(savingEditor, /Structure name<input type="text" required="" value="One"/);
+    assert.match(savingEditor, /Saving changes…/);
+    const explicitSavingEditor = renderToStaticMarkup(createElement(TournamentEditor, {
+      draft, saving: true,
+    }));
+    assert.match(explicitSavingEditor, /Structure name<input type="text" disabled/);
     assert.match(editor, /id="edit-entry-buyin"[\s\S]*?Buyin Cost[\s\S]*?Buyin Chipstack[\s\S]*?Buyin description/);
     assert.doesNotMatch(editor, />Starting Chipstack</);
     assert.equal(draft.bountiesEnabled, false);

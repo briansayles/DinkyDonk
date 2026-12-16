@@ -938,6 +938,7 @@ fn viewer_asset(path: &str) -> Option<(&str, &'static str)> {
     match path {
         "/app" | "/app/" => Some(("app.html", "text/html; charset=utf-8")),
         "/tournaments" | "/tournaments/" => Some(("tournaments.html", "text/html; charset=utf-8")),
+        "/tournament-print.html" => Some(("tournament-print.html", "text/html; charset=utf-8")),
         "/favicon.ico" => Some(("favicon.ico", "image/x-icon")),
         "/dinkydonk_logo_transparent_edges.png" | "/dinkydonk-logo.png" |
         "/DinkyDonk_QR_Code.png" | "/qr-code.png" | "/tauri.svg" |
@@ -1709,7 +1710,8 @@ mod tests {
         let expected = &saved["data"]["tournaments"][0];
         let mut next = expected.clone();
         next["bustouts"] = serde_json::json!([{
-            "name": "Unnamed", "timestamp": 1236, "blinds": null,
+            "name": "Unnamed", "timestamp": 1236,
+            "blinds": {"smallBlind": 25, "bigBlind": 50, "ante": 0}, "blindLevel": 2,
             "elapsedSeconds": 0, "place": 3, "pointsEarned": null, "payout": null
         }]);
         execute_director(
@@ -1723,6 +1725,7 @@ mod tests {
         assert_eq!(stored.tournaments[0].buyins.len(), 3);
         assert_eq!(stored.tournaments[0].bustouts.len(), 1);
         assert_eq!(stored.tournaments[0].bustouts[0].timestamp, 1236);
+        assert_eq!(stored.tournaments[0].bustouts[0].blind_level, Some(2));
     }
 
     #[test]
@@ -1805,6 +1808,7 @@ mod tests {
         assert!(viewer_asset("/tournament/../td").is_none());
         assert_eq!(viewer_asset("/tournaments").unwrap().0, "tournaments.html");
         assert_eq!(viewer_asset("/tournaments/").unwrap().0, "tournaments.html");
+        assert_eq!(viewer_asset("/tournament-print.html").unwrap().0, "tournament-print.html");
     }
 
     #[test]
@@ -2095,7 +2099,7 @@ mod tests {
     fn packaged_viewer_and_its_referenced_assets_are_embedded() {
         let context: tauri::Context<tauri::Wry> = tauri::generate_context!();
         let assets = context.assets();
-        for page in ["network-viewer.html", "td.html", "tournaments.html", "app.html"] {
+        for page in ["network-viewer.html", "td.html", "tournaments.html", "tournament-print.html", "app.html"] {
             let html = assets
                 .get(&page.into())
                 .expect("network HTML must be embedded");

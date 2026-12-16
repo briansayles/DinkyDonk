@@ -136,6 +136,8 @@ struct TournamentBustout {
     timestamp: u64,
     #[serde(default)]
     blinds: Option<BustoutBlinds>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    blind_level: Option<u32>,
     #[serde(default)]
     elapsed_seconds: Option<u64>,
     #[serde(default)]
@@ -743,6 +745,7 @@ mod tests {
             "name": "Unnamed",
             "timestamp": 12345,
             "blinds": { "smallBlind": 50.0, "bigBlind": 100.0, "ante": 10.0 },
+            "blindLevel": 2,
             "elapsedSeconds": 90,
             "place": 4,
             "pointsEarned": null,
@@ -758,6 +761,7 @@ mod tests {
         let saved = serde_json::to_value(old).unwrap();
         assert_eq!(saved["timerGeneration"], 0);
         assert!(saved["blinds"].is_null());
+        assert!(saved.get("blindLevel").is_none());
         assert!(saved["elapsedSeconds"].is_null());
         assert!(saved["place"].is_null());
         assert!(saved["pointsEarned"].is_null());
