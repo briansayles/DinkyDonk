@@ -1,6 +1,18 @@
 # <img src="public/dinkydonk-logo.png" alt="DinkyDonk logo" width="180"> 
 > A fully-functional, easy-to-use, free and open-source desktop poker tournament manager and timer built with Tauri, React, Rust and Vite
 
+## Screenshots
+
+<p>
+    <img src="public/mocksnap-Multiple Browser Support.jpg" alt="Multiple Displays Support" width="220">
+    <img src="public/mocksnap-Dedicated Tournament Director Screen.jpg" alt="Dedicated Tournament Director Screen" width="220">
+    <img src="public/mocksnap-Color Shift.jpg" alt="Timer Color Shift" width="220">
+    <img src="public/mocksnap-Chips Display.jpg" alt="Timer Chips Display" width="220">
+    <img src="public/mocksnap-Rotating Mystery Bounty Messages.jpg" alt="Supports Mystery Bounty Format" width="220">
+    <img src="public/mocksnap-Print or Export.jpg" alt="Print or Export Setup, Results or Seating Chart" width="220">          
+  </p>
+
+
 ## Features
 
 - **FREE AND OPEN-SOURCE FOREVER:** This program is 100% free to use and even modify
@@ -68,8 +80,7 @@
       - The background changes between 4 typical poker table cloth colors
       - The text color changes simultaneously using a calculated complimentary color
   8. When the timer is paused, the background color is set to grey and a 'timer paused' banner is displayed over the current blinds
-  9. When the desktop timer is running and visible, the app requests that the screen stay awake
-
+ 
 - **Buyin Management** Use the tournament director to enter buyins, rebuys, addons, and other prize pool or chips in play additions via spinner controls.
 
 - **Payouts Management** The paytable is automatically created based on your entries in the structure editor:
@@ -85,31 +96,15 @@ Calculated payouts use the same rounding increments as mystery bounties, based o
 
 - **Updates:** At startup, the app checks GitHub for a newer published release.
 
-## Screenshots
-
-<p>
-    <img src="public/Screenshot Timer 1.png" alt="Screenshot Timer 1" width="220">
-    <img src="public/Screenshot Network Timer 1.jpeg" alt="Screenshot Timer 1" width="220">
-    <img src="public/Screenshot Network Director Phone View.png" alt="Screenshot Timer 1" height="140">
-    <img src="public/Screenshot Timer 2.png" alt="Screenshot Timer 2" width="220">
-    <img src="public/Screenshot Timer 3.png" alt="Screenshot Timer 3" width="220">
-    <img src="public/Screenshot Timer 4.png" alt="Screenshot Timer 4" width="220">
-    <img src="public/Screenshot Tournaments List.png" alt="Screenshot Tournaments List" width="220">
-    <img src="public/Screenshot Editor 1.png" alt="Screenshot Editor 1" width="220">
-    <img src="public/Screenshot Editor 2.png" alt="Screenshot Editor 2" width="220">
-    <img src="public/Screenshot Settings 1.png" alt="Screenshot Settings 1" width="220">
-    <img src="public/Screenshot Settings 2.png" alt="Screenshot Settings 2" width="220">    
-</p>
-
 ## History
 
-This program's developer initially created SimpleTourneyManager back in 2009. That was developed as an Excel Add-In. Although that 'program' is known to still be in use by some, it's development ceased many years ago due to the complications of running Add-Ins for many.
+This program's developer initially created SimpleTourneyManager back in 2007. That was developed as an Excel Add-In. Although that 'program' is known to still be in use by some, it's development ceased many years ago due to the complications of running Add-Ins for many.
 
 Since then, a handful of other timer/manager programs were developed using a variety of technologies, but none were offered to the public.
 
 Fast forward to 2026. Tools like React, Tauri, Vite, AI-assisted programming using GitHub Copilot, and remote builds using GitHub Actions make developing and delivering a cross-platform desktop program much simpler.
 
-Tinkering that started in early November, 2026 led to full-fledged development and the initial release of DinkyDonk a few days later, and subsequent releases on the following days.
+Tinkering that started in early November, 2026 led to full-fledged development and the initial release of DinkyDonk a few days later, and subsequent releases since.
 
 ## What's in a Name?
 
@@ -121,24 +116,23 @@ Visit the [Releases Page](https://github.com/briansayles/DinkyDonk/releases) to 
 
 ## Running on Windows and macOS
 
-DinkyDonk is not yet code-signed on Windows and not yet notarized by Apple on macOS, so both may show a warning when you open the app for the first time. 
-Note that this project is open source, so the full source code is available at the project's [GitHub Repository](https://github.com/briansayles/DinkyDonk) for you and anyone else to review.
-
 ### Windows
 
-You may see a Windows Defender SmartScreen warning.
+DinkyDonk is not yet code-signed on Windows so it will likely show a warning when you open the app for the first time. 
 
-Click "More info" → "Run anyway" to proceed.
+You will likely see a Windows Defender SmartScreen warning. Click "More info" → "Run anyway" to proceed.
+
+You will also likely see a message warning about network access. If you want to use the network functions, including viewing the timer screen and/or operating the tournament controls on a device other than the host, you will need to allow incoming connections. It is strongly recommended that you **ONLY enable this for private networks...never public networks!**
 
 ### MacOS
 
-MacOS may block the app the first time you open it. You can allow it in one of two ways:
+DinkyDonk is not yet notarized by Apple on macOS, so it will likely block the app the first time you open it. You can allow it in one of two ways:
 
 1. Go to System Settings → Privacy & Security, scroll down and click "Open Anyway" next to the DinkyDonk message. Then open the app again and confirm.
 2. Run this command in the Terminal:
 
        xattr -dr com.apple.quarantine /Applications/DinkyDonk.app
-
+       
 ## Support Future Development
 
 If you find DinkyDonk useful, please consider supporting its author on [Buy Me a Coffee](https://www.buymeacoffee.com/briansayles). Any donation would be greatly appreciated and would help to fuel continued development.
@@ -157,25 +151,11 @@ DinkyDonk is licensed under the [GNU Affero General assets License, version 3 or
 
 ## Development
 
-Install dependencies, then run the frontend development server:
+Install dependencies, then run both the frontend and backend in development mode:
 
 ```sh
 yarn install
-yarn dev
-```
-
-The network viewer and director use the built frontend assets even in desktop development mode. `yarn tauri dev` builds them before starting; after editing them or shared code, restart it to rebuild the assets.
-
-Build the frontend:
-
-```sh
-yarn build
-```
-
-Build the desktop application and installers:
-
-```sh
-yarn tauri build
+yarn tauri dev
 ```
 
 See the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for the platform-specific tools needed to build desktop packages.
