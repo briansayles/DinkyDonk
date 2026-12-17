@@ -171,3 +171,28 @@
     /* max-height: 40px; */
     width: auto;
 }
+
+/* Move Buy Me a Coffee widget to top-right */
+/* #bmc-wbtn {
+    position: fixed !important;
+    top: 60px !important;
+    bottom: auto !important;
+    right: 18px !important;
+} */
+
+/* Donation popup: top-right */
+/* #bmc-iframe {
+    position: fixed !important;
+    top: 132px !important;
+    bottom: auto !important;
+    right: 18px !important;
+    left: auto !important;
+} */
+
+/* Buy Me a Coffee welcome message */
+/* div[style*="transform-origin: right bottom"][style*="max-width: 260px"] {
+    top: 132px !important;
+    bottom: auto !important;
+    right: 102px !important;
+    transform-origin: right top !important;
+} */
