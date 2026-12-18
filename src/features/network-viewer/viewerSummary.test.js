@@ -243,10 +243,13 @@ test("shared timer messages show the average in big blinds and suppress it on br
 
 test("mystery bounty trigger message rotates before the average chipstack", () => {
   const base = { bountiesEnabled: true, mysteryBountyEnabled: true };
-  assert.equal(getMysteryBountyMessage({ ...base, mysteryBountyTrigger: "level", mysteryBountyLevel: 4 }), "Mystery Bounty is active at the end of Level 4");
-  assert.equal(getMysteryBountyMessage({ ...base, mysteryBountyTrigger: "players", mysteryBountyPlayers: 9 }), "Mystery Bounty is active at 9 players remaining");
-  assert.equal(getMysteryBountyMessage({ ...base, mysteryBountyTrigger: "inMoney" }), "Mystery Bounty is active when the bubble bursts");
-  assert.equal(getMysteryBountyMessage({ ...base, mysteryBountyTrigger: "inMoney" }, true), "Mystery Bounty is now active!");
+  assert.equal(getMysteryBountyMessage({ ...base, mysteryBountyTrigger: "level", mysteryBountyLevel: 4, levels: [
+    { smallBlind: 100, bigBlind: 200, ante: 0 }, { smallBlind: 200, bigBlind: 400, ante: 0 },
+    { smallBlind: 400, bigBlind: 800, ante: 100 }, { smallBlind: 600, bigBlind: 1200, ante: 200 },
+  ] }), "Mystery Bounty Activates at the End of Level 4 (600/1.2k + 200)");
+  assert.equal(getMysteryBountyMessage({ ...base, mysteryBountyTrigger: "players", mysteryBountyPlayers: 9 }), "Mystery Bounty Activates When 9 Players Remain");
+  assert.equal(getMysteryBountyMessage({ ...base, mysteryBountyTrigger: "inMoney" }), "Mystery Bounty Activates When the Bubble Bursts");
+  assert.equal(getMysteryBountyMessage({ ...base, mysteryBountyTrigger: "inMoney" }, true), "Mystery Bounty is Active!");
   assert.equal(getMysteryBountyMessage({ ...base, mysteryBountyEnabled: false, mysteryBountyTrigger: "inMoney" }), "");
   const { messages } = getTimerMessages({
     name: "Example", remainingPlayers: 7, averageChipstack: 1000, mysteryBountyMessage: "Bounty!",

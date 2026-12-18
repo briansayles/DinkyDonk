@@ -1150,6 +1150,7 @@ mod tests {
             "alarmCustomAudio": null,
             "volume": 0.5,
             "spokenAnnouncementEnabled": true,
+            "announcementVoice": "",
             "announcementSpeed": 1.0,
             "countdownWarningSeconds": 10,
             "countdownWarningSound": "single-ding",

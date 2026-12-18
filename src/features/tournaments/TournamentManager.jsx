@@ -64,6 +64,7 @@ export default function TournamentManager({ embedded = false, onActiveTournament
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState({ smallestChip: "", players: "", durationHours: "" });
   const [preview, setPreview] = useState(null);
+  const requestedEditHandled = useRef(false);
 
   useEffect(() => {
     if (!getNetworkAppHistoryState()) {
@@ -157,6 +158,15 @@ export default function TournamentManager({ embedded = false, onActiveTournament
     setEditingId(tournament.id);
     setDraftBaseline(createTournamentDraft(tournament));
   }
+
+  useEffect(() => {
+    if (requestedEditHandled.current || controls.loadingTournaments) return;
+    requestedEditHandled.current = true;
+    const requestedId = new URLSearchParams(window.location.search).get("edit");
+    if (!requestedId) return;
+    const tournament = controls.tournaments.find((item) => item.id === requestedId);
+    if (tournament) editTournament(tournament);
+  }, [controls.loadingTournaments, controls.tournaments]);
 
   function setDraftBaseline(nextDraft) {
     const snapshot = JSON.stringify(nextDraft);

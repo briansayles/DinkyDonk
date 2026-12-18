@@ -65,50 +65,81 @@ function BundledSoundOptions({ selected }) {
 
 function SoundOptions({ selected, offLabel = "Off" }) {
   return <>
-    <option value="single-ding">Single ding</option>
-    <option value="double-ding">Ding ding</option>
-    <option value="triple-ding">Ding ding ding</option>
-    <option value="alarm-clock">Alarm clock (beep beep beep)</option>
-    <option value="hockey-horn">Hockey goal horn</option>
-    <option value="train-whistle">Train whistle</option>
-    <option value="ship-horn">Ship horn</option>
-    <BundledSoundOptions selected={selected} />
-    <option value="custom">Custom audio</option>
     <option value="off">{offLabel}</option>
+    <option value="custom">Custom audio</option>
+    <BundledSoundOptions selected={selected} />
+    <option value="single-ding">Beep</option>
+    <option value="double-ding">Beep beep</option>
+    <option value="triple-ding">Beep beep beep</option>
+    <option value="alarm-clock">Alarm clock</option>
+    <option value="hockey-horn">Air horn</option>
+    <option value="train-whistle">Train whistle</option>
+    <option value="ship-horn">Ship's horn (deep)</option>
   </>;
 }
 
 function PayoutAudioSettings({ title, kind, soundField, audioField, speechField, timerSettings,
   pendingCustom, uploading, selectSound, audioImported, setUploading, setTimerSettings,
-  invokeCommand, preview }) {
-  return <section className="settings-countdown-warning">
+  invokeCommand, preview, secondsField, textField, textTitle, offLabel }) {
+  return <section className="settings-audio-event-row" aria-label={`${title} audio`}>
     <h3>{title}</h3>
-    <label className="form-field">
-      {title} sound
+    <label className="form-field settings-audio-event-sound">
+      <span className="settings-visually-hidden">{title} sound</span>
       <select className="settings-sound-select"
         value={pendingCustom[kind] ? "custom" : timerSettings[soundField]}
         disabled={uploading[kind]}
         onChange={(event) => selectSound(event, kind, soundField, audioField)}>
-        <SoundOptions selected={timerSettings[soundField]} />
+        <SoundOptions selected={timerSettings[soundField]} offLabel={offLabel} />
       </select>
     </label>
-    {(pendingCustom[kind] || timerSettings[soundField] === "custom") && <CustomAudioInput
-      label={`${title} audio`} audio={timerSettings[audioField]} invokeCommand={invokeCommand}
-      onImported={(audio) => audioImported(kind, soundField, audioField, audio)}
-      onUploadingChange={(busy) => setUploading((current) => ({ ...current, [kind]: busy }))}
-    />}
-    {speechField && <label className="settings-switch">
-      <span>Speak payout message</span>
+    {(pendingCustom[kind] || timerSettings[soundField] === "custom") && <div className="settings-audio-event-custom">
+      <CustomAudioInput
+        label={`${title} audio`} audio={timerSettings[audioField]} invokeCommand={invokeCommand}
+        onImported={(audio) => audioImported(kind, soundField, audioField, audio)}
+        onUploadingChange={(busy) => setUploading((current) => ({ ...current, [kind]: busy }))}
+      />
+    </div>}
+    {speechField ? <label className="settings-switch">
+      <span className="settings-visually-hidden">Speak {title.toLowerCase()} message</span>
       <input type="checkbox" role="switch" aria-label={`Speak ${title.toLowerCase()} message`}
         checked={timerSettings[speechField]}
         onChange={(event) => setTimerSettings((current) => ({
           ...current, [speechField]: event.target.checked,
         }))} />
       <span className="settings-switch-track" aria-hidden="true" />
-    </label>}
-    <button type="button" onClick={preview} disabled={pendingCustom[kind] || uploading[kind]}>
-      Test {title.toLowerCase()} sound{speechField && timerSettings[speechField] ? " and speech" : ""}
-    </button>
+    </label> : <span className="settings-audio-event-speech-placeholder" aria-hidden="true" />}
+    {secondsField ? <label className="form-field settings-audio-event-seconds">
+      <span className="settings-visually-hidden">Seconds remaining for {title.toLowerCase()}</span>
+      <input
+        className="settings-countdown-warning-seconds"
+        type="number"
+        min="1"
+        max="3600"
+        step="1"
+        value={timerSettings[secondsField]}
+        onChange={(event) => setTimerSettings((current) => ({
+          ...current,
+          [secondsField]: Math.max(1, Math.min(3600, Math.floor(Number(event.target.value) || 1))),
+        }))}
+      />
+    </label> : <span className="settings-audio-event-seconds-placeholder" aria-hidden="true" />}
+    {textField && speechField ? <label className="form-field settings-audio-event-text">
+      <span className="settings-visually-hidden">{title} spoken text</span>
+      <textarea
+        rows="2"
+        value={timerSettings[textField]}
+        disabled={!timerSettings[speechField]}
+        title={textTitle}
+        onChange={(event) => setTimerSettings((current) => ({
+          ...current, [textField]: event.target.value,
+        }))}
+      />
+    </label> : <span className="settings-audio-event-text-placeholder" aria-hidden="true" />}
+    <div className="settings-audio-event-actions">
+      <button type="button" onClick={preview} disabled={pendingCustom[kind] || uploading[kind]}>
+        Preview
+      </button>
+    </div>
   </section>;
 }
 
@@ -145,7 +176,27 @@ function NetworkViewerSettings({ activeTournamentId, showNetworkViewerQr, setTim
 
   return (
     <section className="settings-section" aria-labelledby="network-viewer-heading">
-      <h2 id="network-viewer-heading">Network settings</h2>      <label className="settings-switch">
+      <h2 id="network-viewer-heading">Network settings</h2>
+      {/* <p>This program is reachable at the following address:
+      {connection && connection.urls.length > 0 && (
+        <ul>
+          {connection.urls.map((url) => (
+            <li key={url}>
+              <code>{new URL("app", url).toString()}</code>
+            </li>
+          ))}
+        </ul>
+      )}
+      {error && (
+        <p className="storage-error" role="alert">{error}</p>
+      )}
+      <button type="button" onClick={refresh}>Refresh</button>
+      </p> */}
+      <p className="font-weight-bold"><strong>To allow other devices to connect to DinkyDonk, the host computer's firewall needs to allow incoming TCP connections on port {connection && connection.urls.length > 0 ? new URL("app", connection.urls[0]).port : "the port shown above"}.</strong>
+      </p>
+      <p>If you are accessing DinkyDonk only from this computer, you DO NOT need to adjust your firewall settings.
+      </p>
+      <label className="settings-switch">
         <span>Show QR code for mobile devices on timer?</span>
         <input
           type="checkbox"
@@ -161,23 +212,6 @@ function NetworkViewerSettings({ activeTournamentId, showNetworkViewerQr, setTim
         />
         <span className="settings-switch-track" aria-hidden="true" />
       </label>
-      <p>To allow mobile devices and/or other computers or display devices to connect to DinkyDonk, this computer's firewall needs to allow incoming connections on the port shown below (the port number is the part after the colon).
-      <br />If you are running DinkyDonk on this computer ONLY, you may not need to adjust your firewall settings.
-      <br />The address and port may change when the app or network restarts.
-      </p>
-      {connection && connection.urls.length > 0 && (
-        <ul>
-          {connection.urls.map((url) => (
-            <li key={url}>
-              <code>{activeTournamentId ? getTournamentPageUrl(url, activeTournamentId) : new URL("app", url).toString()}</code>
-            </li>
-          ))}
-        </ul>
-      )}
-      {error && (
-        <p className="storage-error" role="alert">{error}</p>
-      )}
-      <button type="button" onClick={refresh}>Refresh addresses</button>
     </section>
   );
 }
@@ -202,6 +236,16 @@ export default function SettingsPanel({
 }) {
   const [pendingCustom, setPendingCustom] = useState({ level: false, warning: false });
   const [uploading, setUploading] = useState({ level: false, warning: false });
+  const [speechVoices, setSpeechVoices] = useState([]);
+
+  useEffect(() => {
+    const synthesis = globalThis.window?.speechSynthesis;
+    if (!synthesis) return;
+    const refreshVoices = () => setSpeechVoices(synthesis.getVoices());
+    refreshVoices();
+    synthesis.addEventListener("voiceschanged", refreshVoices);
+    return () => synthesis.removeEventListener("voiceschanged", refreshVoices);
+  }, []);
 
   function selectSound(event, kind, soundField, audioField) {
     const sound = event.target.value;
@@ -237,204 +281,89 @@ export default function SettingsPanel({
       />
       <section className="settings-audio-controls" aria-labelledby="settings-audio-heading">
         <h2 id="settings-audio-heading">Audio settings</h2>
-        <div className="settings-audio-columns">
         <div className="settings-audio-speed">
-        <p>Set the spoken-announcement speed.</p>
-        {/* <label className="settings-volume-control">
-          <span>Volume</span>
-          <input
-            type="range"
-            min="0"
-            max="1"
-            step="0.01"
-            value={timerSettings.volume}
-            onChange={(event) =>
-              setTimerSettings((current) => ({
-                ...current,
-                volume: Number(event.target.value),
-              }))
-            }
-            aria-label="Timer volume"
-          />
-        </label> */}
-        <label className="settings-volume-control">
-          <span>Announcement Speed</span>
-          <input
-            type="range"
-            min="0.5"
-            max="2"
-            step="0.05"
-            value={timerSettings.announcementSpeed}
-            onChange={(event) =>
-              setTimerSettings((current) => ({
-                ...current,
-                announcementSpeed: Number(event.target.value),
-              }))
-            }
-            aria-label="Announcement speed"
-          />
-          <output>{timerSettings.announcementSpeed.toFixed(2)}×</output>
-        </label>
+          <label className="form-field settings-announcement-voice">
+            <span>Announcement Voice</span>
+            <select
+              value={timerSettings.announcementVoice ?? ""}
+              onChange={(event) => setTimerSettings((current) => ({
+                ...current, announcementVoice: event.target.value,
+              }))}
+              aria-label="Announcement voice"
+              title="Available voices are supplied by this device's browser and operating system."
+            >
+              <option value="">Browser default</option>
+              {timerSettings.announcementVoice &&
+                !speechVoices.some((voice) => voice.voiceURI === timerSettings.announcementVoice) &&
+                <option value={timerSettings.announcementVoice}>Unavailable on this device</option>}
+              {speechVoices.map((voice) => (
+                <option key={voice.voiceURI} value={voice.voiceURI}>
+                  {voice.name} ({voice.lang}){voice.default ? " — Default" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="settings-volume-control">
+            <span>Announcement Speed</span>
+            <input
+              type="range"
+              min="0.5"
+              max="2"
+              step="0.05"
+              value={timerSettings.announcementSpeed}
+              onChange={(event) =>
+                setTimerSettings((current) => ({
+                  ...current,
+                  announcementSpeed: Number(event.target.value),
+                }))
+              }
+              aria-label="Announcement speed"
+            />
+            <output>{timerSettings.announcementSpeed.toFixed(2)}×</output>
+          </label>
         </div>
-      <section className="settings-level-change" aria-labelledby="settings-level-change-heading">
-        <h3 id="settings-level-change-heading">Level changes</h3>
-        <p>Choose the alarm and spoken announcement used when a new level begins.</p>
-      <label className="form-field">
-        Level-change alarm
-        <select
-          className="settings-sound-select"
-          value={pendingCustom.level ? "custom" : timerSettings.alarmSound}
-          disabled={uploading.level}
-          onChange={(event) => selectSound(event, "level", "alarmSound", "alarmCustomAudio")}
-        >
-          <SoundOptions selected={timerSettings.alarmSound} offLabel="Off (announcement only)" />
-        </select>
-      </label>
-      {(pendingCustom.level || timerSettings.alarmSound === "custom") && <CustomAudioInput
-        label="Level-change audio"
-        audio={timerSettings.alarmCustomAudio}
-        invokeCommand={invokeCommand}
-        onImported={(audio) => audioImported("level", "alarmSound", "alarmCustomAudio", audio)}
-        onUploadingChange={(busy) => setUploading((current) => ({ ...current, level: busy }))}
-      />}
-      <label className="settings-switch">
-        <span>Spoken announcement</span>
-        <input
-          type="checkbox"
-          role="switch"
-          checked={timerSettings.spokenAnnouncementEnabled}
-          onChange={(event) =>
-            setTimerSettings((current) => ({
-              ...current,
-              spokenAnnouncementEnabled: event.target.checked,
-            }))
-          }
-          aria-label="Enable spoken announcement"
-        />
-        <span className="settings-switch-track" aria-hidden="true" />
-      </label>
-      <label className="form-field">
-        Announcement text
-        <textarea
-          rows="5"
-          value={timerSettings.announcement}
-          disabled={!(timerSettings.spokenAnnouncementEnabled)}
-          title="Use {smallBlind}, {bigBlind}, or {ante} to insert level values. Use {antePhrase} to include “with an ante of [ante]” only when the ante is greater than zero."
-          onChange={(event) =>
-            setTimerSettings((current) => ({
-              ...current,
-              announcement: event.target.value,
-            }))
-          }
-        />
-      </label>
-      <div className="settings-test-controls">
-        <button type="button" onClick={previewLevelAlarm} disabled={pendingCustom.level || uploading.level}>
-          Test alarm
-          {timerSettings.spokenAnnouncementEnabled &&
-            " and announcement"}{" "}
-          (100/200, ante 25)
-        </button>
-      </div>
-      </section>
-      <div className="settings-countdown-warning">
-        <h3>Level countdown warning</h3>
-        <p>Choose an optional alarm and announcement before a level ends.</p>
-        <label className="form-field">
-          Seconds remaining
-          <input
-            className="settings-countdown-warning-seconds"
-            type="number"
-            min="1"
-            max="3600"
-            step="1"
-            value={timerSettings.countdownWarningSeconds}
-            onChange={(event) =>
-              setTimerSettings((current) => ({
-                ...current,
-                countdownWarningSeconds: Math.max(
-                  1,
-                  Math.min(3600, Math.floor(Number(event.target.value) || 1)),
-                ),
-              }))
-            }
-          />
-        </label>
-        <label className="form-field">
-          Warning alarm
-          <select
-            className="settings-sound-select"
-            value={pendingCustom.warning ? "custom" : timerSettings.countdownWarningSound}
-            disabled={uploading.warning}
-            onChange={(event) => selectSound(event, "warning", "countdownWarningSound", "countdownWarningCustomAudio")}
-          >
-            <SoundOptions selected={timerSettings.countdownWarningSound} />
-          </select>
-        </label>
-        {(pendingCustom.warning || timerSettings.countdownWarningSound === "custom") && <CustomAudioInput
-          label="Warning audio"
-          audio={timerSettings.countdownWarningCustomAudio}
-          invokeCommand={invokeCommand}
-          onImported={(audio) => audioImported("warning", "countdownWarningSound", "countdownWarningCustomAudio", audio)}
-          onUploadingChange={(busy) => setUploading((current) => ({ ...current, warning: busy }))}
-        />}
-        <label className="settings-switch">
-          <span>Spoken countdown message</span>
-          <input
-            type="checkbox"
-            role="switch"
-            checked={timerSettings.countdownWarningSpeechEnabled}
-            onChange={(event) =>
-              setTimerSettings((current) => ({
-                ...current,
-                countdownWarningSpeechEnabled: event.target.checked,
-              }))
-            }
-            aria-label="Enable spoken countdown message"
-          />
-          <span className="settings-switch-track" aria-hidden="true" />
-        </label>
-        <label className="form-field">
-          Countdown message
-          <textarea
-            rows="2"
-            value={timerSettings.countdownWarningAnnouncement}
-            disabled={!timerSettings.countdownWarningSpeechEnabled}
-            title="Use {seconds} to insert the configured countdown."
-            onChange={(event) =>
-              setTimerSettings((current) => ({
-                ...current,
-                countdownWarningAnnouncement: event.target.value,
-              }))
-            }
-          />
-        </label>
-        <button type="button" onClick={previewCountdownWarning} disabled={pendingCustom.warning || uploading.warning}>
-          Test countdown warning
-          {timerSettings.countdownWarningSpeechEnabled &&
-            " and announcement"}{" "}
-        </button>
-      </div>
-      <PayoutAudioSettings title="Payout" kind="payout" soundField="payoutSound"
-        audioField="payoutCustomAudio" speechField="payoutSpeechEnabled"
-        timerSettings={timerSettings} pendingCustom={pendingCustom} uploading={uploading}
-        selectSound={selectSound} audioImported={audioImported} setUploading={setUploading}
-        setTimerSettings={setTimerSettings} invokeCommand={invokeCommand} preview={previewPayout} />
-      <PayoutAudioSettings title="Mystery bounty" kind="bounty" soundField="mysteryBountySound"
-        audioField="mysteryBountyCustomAudio" speechField="mysteryBountySpeechEnabled"
-        timerSettings={timerSettings} pendingCustom={pendingCustom} uploading={uploading}
-        selectSound={selectSound} audioImported={audioImported} setUploading={setUploading}
-        setTimerSettings={setTimerSettings} invokeCommand={invokeCommand} preview={previewMysteryBounty} />
-              <PayoutAudioSettings title="Timer start" kind="start" soundField="timerStartSound"
-                audioField="timerStartCustomAudio"
-                timerSettings={timerSettings} pendingCustom={pendingCustom} uploading={uploading}
-                selectSound={selectSound} audioImported={audioImported} setUploading={setUploading}
-                setTimerSettings={setTimerSettings} invokeCommand={invokeCommand} preview={previewTimerStart} />
-              <PayoutAudioSettings title="Timer pause" kind="pause" soundField="timerPauseSound"
-                audioField="timerPauseCustomAudio"
-                timerSettings={timerSettings} pendingCustom={pendingCustom} uploading={uploading}
-                selectSound={selectSound} audioImported={audioImported} setUploading={setUploading}
-                setTimerSettings={setTimerSettings} invokeCommand={invokeCommand} preview={previewTimerPause} />
+        <div className="settings-audio-events">
+          <div className="settings-audio-event-header" aria-hidden="true">
+            <span>Event</span>
+            <span>Sound</span>
+            <span>Warning seconds</span>
+            <span>Speech</span>
+            <span>Spoken text</span>
+            <span>Preview</span>
+          </div>
+          <PayoutAudioSettings title="Level change" kind="level" soundField="alarmSound"
+            audioField="alarmCustomAudio" speechField="spokenAnnouncementEnabled" textField="announcement"
+            offLabel="Off (announcement only)" textTitle="Use {smallBlind}, {bigBlind}, or {ante} to insert level values. Use {antePhrase} to include “with an ante of [ante]” only when the ante is greater than zero."
+            timerSettings={timerSettings} pendingCustom={pendingCustom} uploading={uploading}
+            selectSound={selectSound} audioImported={audioImported} setUploading={setUploading}
+            setTimerSettings={setTimerSettings} invokeCommand={invokeCommand} preview={previewLevelAlarm} />
+          <PayoutAudioSettings title="Level countdown warning" kind="warning" soundField="countdownWarningSound"
+            audioField="countdownWarningCustomAudio" speechField="countdownWarningSpeechEnabled"
+            secondsField="countdownWarningSeconds" textField="countdownWarningAnnouncement"
+            textTitle="Use {seconds} to insert the configured countdown."
+            timerSettings={timerSettings} pendingCustom={pendingCustom} uploading={uploading}
+            selectSound={selectSound} audioImported={audioImported} setUploading={setUploading}
+            setTimerSettings={setTimerSettings} invokeCommand={invokeCommand} preview={previewCountdownWarning} />
+          <PayoutAudioSettings title="Payout" kind="payout" soundField="payoutSound"
+            audioField="payoutCustomAudio" speechField="payoutSpeechEnabled"
+            timerSettings={timerSettings} pendingCustom={pendingCustom} uploading={uploading}
+            selectSound={selectSound} audioImported={audioImported} setUploading={setUploading}
+            setTimerSettings={setTimerSettings} invokeCommand={invokeCommand} preview={previewPayout} />
+          <PayoutAudioSettings title="Mystery bounty" kind="bounty" soundField="mysteryBountySound"
+            audioField="mysteryBountyCustomAudio" speechField="mysteryBountySpeechEnabled"
+            timerSettings={timerSettings} pendingCustom={pendingCustom} uploading={uploading}
+            selectSound={selectSound} audioImported={audioImported} setUploading={setUploading}
+            setTimerSettings={setTimerSettings} invokeCommand={invokeCommand} preview={previewMysteryBounty} />
+          <PayoutAudioSettings title="Timer start" kind="start" soundField="timerStartSound"
+            audioField="timerStartCustomAudio"
+            timerSettings={timerSettings} pendingCustom={pendingCustom} uploading={uploading}
+            selectSound={selectSound} audioImported={audioImported} setUploading={setUploading}
+            setTimerSettings={setTimerSettings} invokeCommand={invokeCommand} preview={previewTimerStart} />
+          <PayoutAudioSettings title="Timer pause" kind="pause" soundField="timerPauseSound"
+            audioField="timerPauseCustomAudio"
+            timerSettings={timerSettings} pendingCustom={pendingCustom} uploading={uploading}
+            selectSound={selectSound} audioImported={audioImported} setUploading={setUploading}
+            setTimerSettings={setTimerSettings} invokeCommand={invokeCommand} preview={previewTimerPause} />
         </div>
       </section>
     </div>

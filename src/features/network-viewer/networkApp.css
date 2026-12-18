@@ -33,26 +33,6 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-.network-app .settings-audio-columns {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1rem;
-  align-items: start;
-}
-
-.network-app .settings-audio-columns > * {
-  min-width: 0;
-  padding-top: 0;
-  border-top: 0;
-}
-
-.network-app .settings-audio-columns .settings-sound-select,
-.network-app .settings-audio-columns .settings-countdown-warning-seconds,
-.network-app .settings-audio-columns textarea {
-  width: 100%;
-  max-width: 100%;
-}
-
 .network-app .settings-audio-speed {
   display: grid;
   gap: 0.75rem;
@@ -73,12 +53,6 @@
 
 .network-app .settings-switch input {
   flex-shrink: 0;
-}
-
-@media (max-width: 900px) {
-  .network-app .settings-audio-columns {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 @media (max-width: 700px) {

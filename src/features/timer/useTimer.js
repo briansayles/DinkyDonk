@@ -17,6 +17,7 @@ import {
   getLevelDurationMs,
 } from "../../domain/tournament";
 import { getTimerControlEvent, playPayoutAudio, playTimerAlarm, unlockViewerAudio } from "./timerAudio";
+import { applySpeechVoice } from "./speechSynthesis.js";
 
 export const TIMER_UPDATE_INTERVAL_MS = 250;
 const MAX_TIMER_CHIPS = 4;
@@ -440,6 +441,7 @@ export function useTimer({
       const utterance = new window.SpeechSynthesisUtterance(message);
       utterance.volume = timerSettingsRef.current.volume;
       utterance.rate = timerSettingsRef.current.announcementSpeed;
+      applySpeechVoice(utterance, window.speechSynthesis, timerSettingsRef.current.announcementVoice);
       utterance.onerror = (event) => reportPayoutAudioError(
         new Error(`Could not speak payout notification: ${event.error || "unknown error"}.`),
       );
@@ -500,6 +502,7 @@ export function useTimer({
       const announcement = new window.SpeechSynthesisUtterance("Break.");
       announcement.volume = timerSettings.volume;
       announcement.rate = timerSettings.announcementSpeed;
+      applySpeechVoice(announcement, window.speechSynthesis, timerSettings.announcementVoice);
       window.speechSynthesis.speak(announcement);
       return;
     }
@@ -527,6 +530,7 @@ export function useTimer({
     const announcement = new window.SpeechSynthesisUtterance(text);
     announcement.volume = timerSettings.volume;
     announcement.rate = timerSettings.announcementSpeed;
+    applySpeechVoice(announcement, window.speechSynthesis, timerSettings.announcementVoice);
     window.speechSynthesis.speak(announcement);
   }
 
@@ -552,6 +556,7 @@ export function useTimer({
     const announcement = new window.SpeechSynthesisUtterance(text);
     announcement.volume = timerSettings.volume;
     announcement.rate = timerSettings.announcementSpeed;
+    applySpeechVoice(announcement, window.speechSynthesis, timerSettings.announcementVoice);
     window.speechSynthesis.speak(announcement);
   }
 

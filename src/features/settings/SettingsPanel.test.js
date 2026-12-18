@@ -34,10 +34,13 @@ test("custom audio pickers display saved filenames beside their buttons", async 
     assert.match(html, /Choose file<\/button><span[^>]*>bounty\.mp3<\/span>/);
     assert.match(html, /aria-label="Speak payout message"[^>]*checked/);
     assert.match(html, /aria-label="Speak mystery bounty message"/);
-    assert.match(html, /Test payout sound and speech/);
-    assert.match(html, /Test mystery bounty sound/);
+    assert.equal((html.match(/>Preview<\/button>/g) ?? []).length, 6);
     assert.match(html, /Timer start sound/);
-    assert.match(html, /Test timer pause sound/);
+    assert.equal((html.match(/class="settings-audio-event-row"/g) ?? []).length, 6);
+    assert.match(html, /settings-audio-event-header[^>]*><span>Event<\/span><span>Sound<\/span><span>Warning seconds<\/span><span>Speech<\/span><span>Spoken text<\/span><span>Preview/);
+    assert.match(html, /Seconds remaining for level countdown warning/);
+    assert.match(html, /Level change spoken text/);
+    assert.match(html, /Level countdown warning spoken text/);
     assert.doesNotMatch(html, /Selected:/);
     const { useTimer } = await server.ssrLoadModule("/src/features/timer/useTimer.js");
     function TimerProbe() {

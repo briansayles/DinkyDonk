@@ -15,6 +15,7 @@ export const defaultTimerSettings = {
   alarmCustomAudio: null,
   volume: 0.5,
   spokenAnnouncementEnabled: true,
+  announcementVoice: "",
   announcementSpeed: 1,
   countdownWarningSeconds: 10,
   countdownWarningSound: "bundled:default end of round approaching.wav",
@@ -70,6 +71,10 @@ export function normalizeTimerSettings(settings) {
       typeof settings?.spokenAnnouncementEnabled === "boolean"
         ? settings.spokenAnnouncementEnabled
         : defaultTimerSettings.spokenAnnouncementEnabled,
+    announcementVoice:
+      typeof settings?.announcementVoice === "string"
+        ? settings.announcementVoice
+        : defaultTimerSettings.announcementVoice,
     announcementSpeed:
       typeof settings?.announcementSpeed === "number" &&
       Number.isFinite(settings.announcementSpeed)

@@ -28,6 +28,16 @@ test("browser timer QR visibility defaults on and preserves the saved choice", (
   );
 });
 
+test("announcement voice is persisted while older settings use the browser default", () => {
+  assert.equal(defaultTimerSettings.announcementVoice, "");
+  assert.equal(normalizeTimerSettings({}).announcementVoice, "");
+  assert.equal(
+    normalizeTimerSettings({ announcementVoice: "Microsoft David" }).announcementVoice,
+    "Microsoft David",
+  );
+  assert.equal(normalizeTimerSettings({ announcementVoice: 42 }).announcementVoice, "");
+});
+
 test("custom sounds and their separate files survive settings normalization", () => {
   const level = { id: "one.wav", name: "level.wav" };
   const warning = { id: "two.mp3", name: "warning.mp3" };

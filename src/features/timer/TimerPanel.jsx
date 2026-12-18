@@ -635,6 +635,17 @@ export default function TimerPanel({
           </>
         )}
       </div>
+      <div className="timer-portrait-support">
+        <a
+          className="timer-portrait-support-link"
+          href="https://www.buymeacoffee.com/briansayles"
+          target="_blank"
+          rel="noreferrer"
+          aria-label="Support DinkyDonk on Buy Me a Coffee"
+        >
+          DinkyDonk is FREE and Open-Source Software. Support it by Buying the Developer a Coffee
+        </a>
+      </div>
       {children}
     </div>
   );

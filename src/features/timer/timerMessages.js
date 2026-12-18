@@ -8,16 +8,20 @@
  * <https://www.gnu.org/licenses/agpl-3.0.html> for details.
  */
 
-import { formatCurrency, getPayoutTimerMessage } from "../../domain/tournament.js";
+import { formatBlinds, formatCurrency, getPayoutTimerMessage, sortLevels } from "../../domain/tournament.js";
 
 export function getMysteryBountyMessage(tournament, triggered = false) {
   if (!tournament?.bountiesEnabled || !tournament.mysteryBountyEnabled) return "";
   if (triggered) return "Mystery Bounty is Active!";
   if (tournament.mysteryBountyTrigger === "level") {
     const level = Number(tournament.mysteryBountyLevel);
-    return Number.isInteger(level) && level > 0
-      ? `Mystery Bounty Activates at the End of Level ${level}`
+    if (!Number.isInteger(level) || level < 1) return "";
+    const blindLevel = sortLevels(tournament.levels ?? [])
+      .filter((item) => !item.isBreak)[level - 1];
+    const blinds = blindLevel
+      ? ` (${formatBlinds(blindLevel.smallBlind, blindLevel.bigBlind, blindLevel.ante)})`
       : "";
+    return `Mystery Bounty Activates at the End of Level ${level}${blinds}`;
   }
   if (tournament.mysteryBountyTrigger === "players") {
     const players = Number(tournament.mysteryBountyPlayers);

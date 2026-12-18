@@ -109,6 +109,7 @@ test("each tournament director button opens its own tournament and is disabled w
     assert.match(markup, /title="Open tournament director"[^>]*>.*?d="M4 10h16v10H4z/s);
     assert.doesNotMatch(markup, /title="Go to Timer"/);
     assert.match(markup, /title="Open tournament timer"[^>]*>.*?d="M12 7v5l3 2"/s);
+    assert.match(markup, /title="Open tournament timer"[^>]*>.*?<\/button><button[^>]*title="Copy"/s);
     buttons.forEach((button) => button.props.onClick());
     assert.deepEqual(opened, ["one", "two"]);
     assert.ok(findButtons(TournamentList({ ...props, saving: true }))

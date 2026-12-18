@@ -19,7 +19,6 @@ import {
 import DirectorClapboardIcon from "../td/DirectorClapboardIcon";
 import TimerIcon from "../timer/TimerIcon";
 import { MYSTERY_BOUNTY_SKEW_DESCRIPTION } from "./tournamentDraft";
-import TournamentPrintButton from "./TournamentPrint";
 
 function TournamentActionIcon({ name }) {
   return (
@@ -109,16 +108,6 @@ export default function TournamentList({
                             className="tournament-card-action"
                             type="button"
                             disabled={saving}
-                            aria-label={`Copy ${tournament.name}`}
-                            title="Copy"
-                            onClick={() => copyTournament(tournament.id)}
-                          >
-                            <TournamentActionIcon name="copy" />
-                          </button>
-                          <button
-                            className="tournament-card-action"
-                            type="button"
-                            disabled={saving}
                             aria-label={`Open tournament director for ${tournament.name}`}
                             title="Open tournament director"
                             onClick={() => onOpenDirector(tournament.id)}
@@ -139,13 +128,22 @@ export default function TournamentList({
                             className="tournament-card-action"
                             type="button"
                             disabled={saving}
+                            aria-label={`Copy ${tournament.name}`}
+                            title="Copy"
+                            onClick={() => copyTournament(tournament.id)}
+                          >
+                            <TournamentActionIcon name="copy" />
+                          </button>
+                          <button
+                            className="tournament-card-action"
+                            type="button"
+                            disabled={saving}
                             aria-label={`Export ${tournament.name} to CSV`}
                             title="Export CSVs"
                             onClick={() => onExportTournament(tournament)}
                           >
                             <TournamentActionIcon name="export" />
                           </button>
-                          <TournamentPrintButton tournament={tournament} disabled={saving} />
                           <button
                             className="tournament-card-action tournament-card-delete"
                             type="button"

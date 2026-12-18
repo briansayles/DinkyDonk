@@ -12,7 +12,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import {
   formatBlinds, formatClock, formatCurrency, getEntryContributions,
-  normalizeMaxPlayersPerTable,
+  isMysteryBountyTriggered, normalizeMaxPlayersPerTable,
 } from "../../domain/tournament";
 import { MAX_PARTICIPANT_COUNT } from "../../domain/participants";
 import { defaultTimerSettings } from "../settings/timerSettings";
@@ -21,7 +21,8 @@ import { useTimer } from "../timer/useTimer";
 import { useTournaments } from "../tournaments/useTournaments";
 import MysteryBountyDialog from "../tournaments/MysteryBountyDialog";
 import { openTournamentPrintWindow } from "../tournaments/printWindow";
-import { getViewerSummary } from "../network-viewer/viewerSummary";
+import { getMysteryBountyMessage } from "../timer/timerMessages";
+import { getNewMysteryBountyPayouts, getViewerSummary } from "../network-viewer/viewerSummary";
 import { getDirectorShareUrl, getRequestedTournamentId, getTimerWindowName, getTournamentPageUrl, getTournamentUrl } from "../network-viewer/viewerShare";
 import { getHostClockOffset } from "./directorClock";
 
@@ -124,7 +125,7 @@ export default function TournamentDirector() {
   const directorApi = getTournamentUrl("/api/td", tournamentId);
   const offset = useRef(0);
   const [clockOffset, setClockOffset] = useState(0);
-  const [collapsed, setCollapsed] = useState({});
+  const [expandedSection, setExpandedSection] = useState("timer");
   const [roundingDraft, setRoundingDraft] = useState(null);
   const [printError, setPrintError] = useState("");
   const invokeCommand = useCallback(async (command, args) => {
@@ -204,6 +205,25 @@ export default function TournamentDirector() {
   };
   const summary = snapshot && getViewerSummary(snapshot);
   const payoutTotal = summary?.payouts.reduce((sum, payout) => sum + payout, 0) ?? 0;
+  const revealedMysteryBounties = tournament
+    ? getNewMysteryBountyPayouts({ bustouts: [] }, tournament)
+    : [];
+  const revealedMysteryBountyTotal = revealedMysteryBounties.reduce(
+    (total, bounty) => total + bounty.amount, 0,
+  );
+  const remainingMysteryBountyPool = Math.max(
+    0, (summary?.bountyPrizePool ?? 0) - revealedMysteryBountyTotal,
+  );
+  const mysteryBountyTriggered = Boolean(tournament && summary && isMysteryBountyTriggered({
+    tournament,
+    elapsedMs: timer.currentElapsedMs,
+    startingPlayers: snapshot?.buyinCount,
+    remainingPlayers: summary.remainingPlayers,
+    effectivePayoutPlaces: summary.effectivePayoutPlaces,
+  }));
+  const mysteryBountyStatus = tournament
+    ? getMysteryBountyMessage(tournament, mysteryBountyTriggered)
+    : "";
   const payoutsMatchPrizePool = Boolean(summary) &&
     Math.round(payoutTotal * 100) === Math.round(summary.totalPrizePool * 100);
   const entries = tournament ? [
@@ -213,20 +233,44 @@ export default function TournamentDirector() {
   ] : [];
   const maxPerTable = tournament ? normalizeMaxPlayersPerTable(tournament.maxPlayersPerTable) : 9;
   const tableCount = summary?.tableCount ?? 0;
+  const currentBlindLevel = timer.currentLevel && !timer.currentLevel.level.isBreak
+    ? tournament.levels.slice(0, timer.currentLevel.index + 1)
+      .filter((level) => !level.isBreak).length
+    : null;
   const smallTable = tableCount ? Math.floor(summary.remainingPlayers / tableCount) : 0;
   const largeTables = tableCount ? summary.remainingPlayers % tableCount : 0;
   function collapseButton(section) {
-    const closed = Boolean(collapsed[section]);
-    return <button className="td-collapse" type="button" aria-expanded={!closed} aria-label={`${closed ? "Expand" : "Collapse"} ${section}`}
-      onClick={() => setCollapsed((current) => ({ ...current, [section]: !closed }))}>
-      {closed ? "Expand" : "Collapse"}
+    const expanded = expandedSection === section;
+    return <button className="td-collapse" type="button" aria-expanded={expanded} aria-label={`${expanded ? "Collapse" : "Expand"} ${section}`}
+      onClick={() => setExpandedSection((current) => current === section ? null : section)}>
+      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
+        <path d="m4 10 4-4 4 4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
     </button>;
+  }
+
+  function expandSectionOnClick(section, event) {
+    if (event.target.closest("button, a, input, select, textarea")) return;
+    if (expandedSection === section) return;
+    setExpandedSection(section);
+  }
+
+  function sectionProps(section) {
+    return {
+      "data-expanded": expandedSection === section,
+      onClick: (event) => expandSectionOnClick(section, event),
+      onDoubleClick: (event) => {
+        if (event.target.closest("button, a, input, select, textarea")) return;
+        if (expandedSection === section) setExpandedSection(null);
+      },
+    };
   }
 
   async function printReport(report) {
     setPrintError("");
     try {
-      const params = new URLSearchParams({ tournament: tournament.id, report });
+      const params = new URLSearchParams({ tournament: tournament.id });
+      if (report) params.set("report", report);
       await openTournamentPrintWindow(window, `/tournament-print.html?${params}`,
         () => controls.flushTournamentFieldUpdates({ checkQueuedResult: true }));
     } catch (error) {
@@ -235,12 +279,14 @@ export default function TournamentDirector() {
     }
   }
 
-  async function goHome(event) {
+  const editUrl = `/app?edit=${encodeURIComponent(tournamentId ?? tournament?.id ?? "")}`;
+
+  async function goToEdit(event) {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     try {
       if (await controls.flushTournamentFieldUpdates({ checkQueuedResult: true })) {
-        window.location.assign("/app");
+        window.location.assign(editUrl);
       }
     } catch (error) {
       console.error("Could not save tournament changes before leaving.", error);
@@ -261,12 +307,13 @@ export default function TournamentDirector() {
         <h1>Tournament Director</h1>
       </div>
       <div className="td-header-actions">
-        <a className="td-home-button" href="/app" aria-label="Home" title="Home" onClick={goHome}>
+        <a className="td-home-button" href={editUrl} aria-label="Edit tournament" title="Edit tournament" onClick={goToEdit}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
             strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-            <path d="M3 10.5 12 3l9 7.5M5 9v11h14V9M9 20v-6h6v6" />
+            <path d="M4 20l4-.8L20 7.2 16.8 4 4.8 16zM14.8 6l3.2 3.2" />
           </svg>
         </a>
+        {tournament && <button type="button" disabled={controls.saving || Boolean(controls.storageError)} onClick={() => printReport(null)}>Print Structure</button>}
         {tournament && <button type="button" disabled={controls.saving || Boolean(controls.storageError)} onClick={() => printReport("summary")}>Print summary</button>}
         {(tournamentId ?? tournament?.id) && <a className="td-timer-link" href={getTournamentPageUrl("", tournamentId ?? tournament?.id)} target={getTimerWindowName(tournamentId ?? tournament?.id)}><span className="td-timer-button"><TimerIcon name="timer" /></span></a>}
         {directorUrl ? (
@@ -302,13 +349,13 @@ export default function TournamentDirector() {
     </p>}
     {tournament && <>
       <h2 title={tournament.name}>{tournament.name}</h2>
-      <section className="td-card td-timer">
-        <h3>Timer</h3>
-        <div className="td-timer-row">
+      <div className="td-sections">
+      <section className="td-card td-timer" {...sectionProps("timer")}>
+        <h3><span>Timer <span className="td-heading-summary">{formatClock(timer.currentLevel?.remainingMs ?? 0)} · {timer.currentLevel ? (timer.currentLevel.level.isBreak ? "Break" : `Level ${currentBlindLevel} · ${formatBlinds(
+          timer.currentLevel.level.smallBlind, timer.currentLevel.level.bigBlind, timer.currentLevel.level.ante,
+        )}`) : "No timed levels"}</span></span><span className="td-heading-actions"><button className="td-reset-button" type="button" disabled={controls.saving} onClick={timer.resetTimer} aria-label="Reset timer" title="Reset timer"><TimerIcon name="reset" /></button>{collapseButton("timer")}</span></h3>
+        {expandedSection === "timer" && <div className="td-timer-row">
         <div className="td-transport">
-          <button type="button" disabled={controls.saving} onClick={timer.resetTimer} aria-label="Reset timer" title="Reset timer">
-            <TimerIcon name="reset" />
-          </button>
           <button type="button" disabled={controls.saving} onClick={timer.jumpToPreviousLevel} aria-label="Rewind to previous level" title="Rewind to previous level">
             <TimerIcon name="previous" />
           </button>
@@ -324,43 +371,59 @@ export default function TournamentDirector() {
             <TimerIcon name="next" />
           </button>
         </div>
-        <div className="td-timer-display">
-          <p className="td-clock">{formatClock(timer.currentLevel?.remainingMs ?? 0)}</p>
-          <p className="td-clock">{timer.currentLevel ? (timer.currentLevel.level.isBreak ? "Break" : formatBlinds(
-            timer.currentLevel.level.smallBlind, timer.currentLevel.level.bigBlind, timer.currentLevel.level.ante,
-          )) : "No timed levels"}</p>
-        </div>
-        </div>
+        </div>}
       </section>
-      <div className="td-grid">
-        <section className="td-card">
-          <h3>Entries <span className="td-heading-actions"><button type="button" disabled={controls.saving} onClick={() => controls.resetEntryCounts(tournament)}>Reset</button>{collapseButton("entries")}</span></h3>
-          <div className="td-card-content td-scroll" tabIndex={0} role="region" aria-label="Entries details"><table className="td-entries-table"><thead><tr><th>Type</th><th>Count</th><th className="td-number">Chips</th><th className="td-number">Prize pool</th></tr></thead>
-            {!collapsed.entries && <tbody>{entries.map((entry) => {
+        <section className="td-card" {...sectionProps("entries")}>
+          <h3><span>Entries <span className="td-heading-summary">{snapshot.buyinCount.toLocaleString()} starting · {formatCurrency(summary.totalPrizePool)} prize pool</span></span><span className="td-heading-actions"><button className="td-reset-button" type="button" disabled={controls.saving} onClick={() => controls.resetEntryCounts(tournament)} aria-label="Reset entries" title="Reset entries"><TimerIcon name="reset" /></button>{collapseButton("entries")}</span></h3>
+          {expandedSection === "entries" && <div className="td-card-content td-scroll" tabIndex={0} role="region" aria-label="Entries details"><table className="td-entries-table"><thead><tr><th>Type</th><th>Count</th><th className="td-number">Chips</th><th className="td-number">Prize pool</th></tr></thead>
+            <tbody>{entries.map((entry) => {
               const amounts = getEntryContributions(entry.count, entry.cost, entry.chips);
               return <tr key={entry.field}><th>{entry.label}</th><td>{field(entry.field, entry.count, { label: `${entry.label} count`, max: MAX_PARTICIPANT_COUNT, spinner: true, spinnerOnly: entry.field === "buyinCount" })}</td>
                 <td className="td-number" data-label="Chips">{amounts.chipsInPlay.toLocaleString()}</td><td className="td-number" data-label="Prize pool">{formatCurrency(amounts.contribution)}</td></tr>;
             })}
             <tr><th>Other</th><td>—</td><td className="td-number" data-label="Chips">{field("otherChipstack", tournament.otherChipstack, { label: "Other chips", step: "any" })}</td>
-              <td className="td-number" data-label="Prize pool">{field("otherPrizePool", tournament.otherPrizePool, { label: "Other prize pool", step: "any" })}</td></tr></tbody>}
+              <td className="td-number" data-label="Prize pool">{field("otherPrizePool", tournament.otherPrizePool, { label: "Other prize pool", step: "any" })}</td></tr></tbody>
             <tfoot><tr><th colSpan="2">Main prize pool</th><td className="td-number" data-label="Chips">{summary.totalChipsInPlay.toLocaleString()}</td><td className="td-number" data-label="Prize pool">{formatCurrency(summary.totalPrizePool)}</td></tr>
-              {!collapsed.entries && tournament.bountiesEnabled && <tr className="td-bounty-spacer" aria-hidden="true"><td colSpan="4" /></tr>}
-              {!collapsed.entries && tournament.bountiesEnabled && <tr className="td-bounty-row"><th>Bounties</th><td>
+              {tournament.bountiesEnabled && <tr className="td-bounty-spacer" aria-hidden="true"><td colSpan="4" /></tr>}
+              {tournament.bountiesEnabled && <tr className="td-bounty-row"><th>Bounties</th><td>
                 {tournament.bountyMandatory ? snapshot.buyinCount : field("bountyCount", snapshot.bountyCount, {
                   label: "Bounties count", max: MAX_PARTICIPANT_COUNT, spinner: true,
                 })}
               </td><td className="td-number" data-label="Chips">—</td><td className="td-number" data-label="Bounty prize pool">{formatCurrency(summary.bountyPrizePool)}</td></tr>}
               {tournament.bountiesEnabled && <tr><th colSpan="3">Bounty prize pool</th><td className="td-number">{formatCurrency(summary.bountyPrizePool)}</td></tr>}
             </tfoot>
-          </table></div>
+          </table></div>}
         </section>
-        <section className="td-card">
-          <h3>Payouts <span className="td-heading-actions"><button type="button" disabled={controls.saving || !tournament.allowPayoutOverride} onClick={() => { setRoundingDraft(null); controls.resetPayouts(tournament); }}>Reset</button>{collapseButton("payouts")}</span></h3>
-          <div className="td-card-content" tabIndex={0} role="region" aria-label="Payouts details">
+        <section className="td-card" {...sectionProps("tables")}>
+          <h3><span>Tables <span className="td-heading-summary">{tableCount.toLocaleString()} total</span></span><span className="td-heading-actions">
+            <button type="button" disabled={controls.saving || Boolean(controls.storageError) || summary.remainingPlayers === 0}
+              onClick={() => printReport("seating")}>Print seating chart</button>
+            <button className="td-reset-button" type="button" disabled={controls.saving} onClick={() => controls.resetTables(tournament)} aria-label="Reset tables" title="Reset tables"><TimerIcon name="reset" /></button>
+            {collapseButton("tables")}
+          </span></h3>
+          {expandedSection === "tables" && <div className="td-card-content" tabIndex={0} role="region" aria-label="Tables details">
+            <div>Max per table {field("maxPlayersPerTable", maxPerTable, { label: "Maximum players per table", spinner: true })}</div>
+            <p>{tableCount.toLocaleString()} {tableCount === 1 ? "table" : "tables"}; {summary.remainingPlayers.toLocaleString()} players</p>
+            {tableCount > 0 && <p>
+              {largeTables > 0 && `${largeTables} ${largeTables === 1 ? "table" : "tables"} of ${smallTable + 1}; `}
+              {tableCount - largeTables} {tableCount - largeTables === 1 ? "table" : "tables"} of {smallTable}
+            </p>}
+          </div>}
+        </section>
+        <section className="td-card" {...sectionProps("bustouts")}>
+          <h3><span>Bustouts <span className="td-heading-summary">{snapshot.bustoutCount.toLocaleString()} total</span></span><span className="td-heading-actions"><button className="td-reset-button" type="button" disabled={controls.saving} onClick={() => controls.resetBustoutCount(tournament)} aria-label="Reset bustouts" title="Reset bustouts"><TimerIcon name="reset" /></button>{collapseButton("bustouts")}</span></h3>
+          {expandedSection === "bustouts" && <div className="td-card-content" tabIndex={0} role="region" aria-label="Bustouts details">
+            <div>Busted {field("bustoutCount", snapshot.bustoutCount, { label: "Bustouts count", max: Math.min(MAX_PARTICIPANT_COUNT, snapshot.buyinCount), spinner: true, spinnerOnly: true })}</div>
+            <p>Remaining: {summary.remainingPlayers.toLocaleString()}</p><p>Average chipstack: {summary.averageChipstack.toLocaleString()}</p>
+          </div>}
+        </section>
+        <section className="td-card" {...sectionProps("payouts")}>
+          <h3><span>Payouts <span className="td-heading-summary">{formatCurrency(payoutTotal)} total</span></span><span className="td-heading-actions"><button className="td-reset-button" type="button" disabled={controls.saving || !tournament.allowPayoutOverride} onClick={() => { setRoundingDraft(null); controls.resetPayouts(tournament); }} aria-label="Reset payouts" title="Reset payouts"><TimerIcon name="reset" /></button>{collapseButton("payouts")}</span></h3>
+          {expandedSection === "payouts" && <div className="td-card-content" tabIndex={0} role="region" aria-label="Payouts details">
             <div>Players paid {field("payoutPlaces", tournament.payoutPlaces || summary.defaultPayoutPlaces, {
               label: "Number of players paid", max: 1000, disabled: !tournament.allowPayoutOverride, spinner: true,
             })}</div>
-            {!collapsed.payouts && <form className="td-payout-rounding" onSubmit={(event) => {
+            <form className="td-payout-rounding" onSubmit={(event) => {
               event.preventDefault();
               const draft = roundingDraft?.id === tournament.id ? roundingDraft : null;
               controls.updateTournamentField(tournament.id, "payoutRoundTo",
@@ -383,40 +446,30 @@ export default function TournamentDirector() {
               </label>
               <button type="submit" disabled={controls.saving || !tournament.allowPayoutOverride}>Apply</button>
               <small>Leave blank for automatic rounding. Applies to calculated payouts; manual payouts are unchanged. Any remainder goes to first place.</small>
-            </form>}
-            {!collapsed.payouts && <table className="td-payout-table"><thead><tr><th>Place</th><th className="td-number">Payout</th></tr></thead>
+            </form>
+            <table className="td-payout-table"><thead><tr><th>Place</th><th className="td-number">Payout</th></tr></thead>
               <tbody>{summary.payouts.map((payout, index) => <tr key={index}><th>{index + 1}</th><td className="td-number">{field("payout", payout, {
                 label: `Payout for place ${index + 1}`, step: "any", index,
                 payoutPlaces: summary.effectivePayoutPlaces, calculatedPayouts: summary.payouts,
                 disabled: !tournament.allowPayoutOverride,
-              })}</td></tr>)}</tbody></table>}
+              })}</td></tr>)}</tbody></table>
             <p className="td-payout-total">Total: {formatCurrency(payoutTotal)}
               {payoutsMatchPrizePool && <span className="td-payout-match" role="img" aria-label="Payouts match the prize pool" title="Payouts match the prize pool">✓</span>}
             </p>
-          </div>
+          </div>}
         </section>
-        <section className="td-card">
-          <h3>Bustouts <button type="button" disabled={controls.saving} onClick={() => controls.resetBustoutCount(tournament)}>Reset</button></h3>
-          <div className="td-card-content" tabIndex={0} role="region" aria-label="Bustouts details">
-            <div>Busted {field("bustoutCount", snapshot.bustoutCount, { label: "Bustouts count", max: Math.min(MAX_PARTICIPANT_COUNT, snapshot.buyinCount), spinner: true, spinnerOnly: true })}</div>
-            <p>Remaining: {summary.remainingPlayers.toLocaleString()}</p><p>Average chipstack: {summary.averageChipstack.toLocaleString()}</p>
-          </div>
-        </section>
-        <section className="td-card">
-          <h3>Tables <span className="td-heading-actions">
-            <button type="button" disabled={controls.saving || Boolean(controls.storageError) || summary.remainingPlayers === 0}
-              onClick={() => printReport("seating")}>Print seating chart</button>
-            <button type="button" disabled={controls.saving} onClick={() => controls.resetTables(tournament)}>Reset</button>
-          </span></h3>
-          <div className="td-card-content" tabIndex={0} role="region" aria-label="Tables details">
-            <div>Max per table {field("maxPlayersPerTable", maxPerTable, { label: "Maximum players per table", spinner: true })}</div>
-            <p>{tableCount.toLocaleString()} {tableCount === 1 ? "table" : "tables"}; {summary.remainingPlayers.toLocaleString()} players</p>
-            {tableCount > 0 && <p>
-              {largeTables > 0 && `${largeTables} ${largeTables === 1 ? "table" : "tables"} of ${smallTable + 1}; `}
-              {tableCount - largeTables} {tableCount - largeTables === 1 ? "table" : "tables"} of {smallTable}
-            </p>}
-          </div>
-        </section>
+        {tournament.bountiesEnabled && tournament.mysteryBountyEnabled && <section className="td-card" {...sectionProps("mystery bounties")}>
+          <h3><span>Mystery bounties <span className="td-heading-summary">{formatCurrency(summary.bountyPrizePool)} pool · {formatCurrency(remainingMysteryBountyPool)} remaining</span></span><span className="td-heading-actions">{collapseButton("mystery bounties")}</span></h3>
+          {expandedSection === "mystery bounties" && <div className="td-card-content" tabIndex={0} role="region" aria-label="Revealed mystery bounties">
+            {mysteryBountyStatus && <p className="td-mystery-bounty-status" role="status">{mysteryBountyStatus}</p>}
+            {revealedMysteryBounties.length > 0 ? <table className="td-mystery-bounty-table">
+              <thead><tr><th>Place knocked out</th><th className="td-number">Bounty</th></tr></thead>
+              <tbody>{revealedMysteryBounties.map((bounty, index) => <tr key={`${bounty.place}-${index}`}>
+                <td>{bounty.place}</td><td className="td-number">{formatCurrency(bounty.amount)}</td>
+              </tr>)}</tbody>
+            </table> : <p>No mystery bounties revealed.</p>}
+          </div>}
+        </section>}
       </div>
     </>}
   </main>;

@@ -189,7 +189,7 @@ test("director displays a mobile QR link for its tournament", async () => {
       },
     };
     const html = renderToStaticMarkup(createElement(TournamentDirector));
-    assert.match(html, /<a class="td-home-button" href="\/app" aria-label="Home" title="Home"><svg[^>]*aria-hidden="true"/);
+    assert.match(html, /<a class="td-home-button" href="\/app\?edit=one%2Ftwo" aria-label="Edit tournament" title="Edit tournament"><svg[^>]*aria-hidden="true"/);
     assert.match(html, /href="http:\/\/192\.168\.10\.25:60884\/tournament\/one%2Ftwo\/td"/);
     assert.match(html, /class="td-brand-icon" src="\/dinkydonk_logo_transparent_edges\.png" alt="DinkyDonk logo"/);
     assert.match(html, /<svg[^>]*aria-hidden="true"/);

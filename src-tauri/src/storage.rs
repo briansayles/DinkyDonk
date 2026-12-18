@@ -419,6 +419,7 @@ mod tests {
             alarm_custom_audio: None,
             volume: 0.5,
             spoken_announcement_enabled: false,
+            announcement_voice: String::new(),
             announcement_speed: 1.0,
             announcement: "Level changed.".to_string(),
             countdown_warning_seconds: 10,
