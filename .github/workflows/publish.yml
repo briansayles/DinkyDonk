@@ -81,11 +81,9 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: setup Android
-        uses: android-actions/setup-android@v3
-
       - name: install Android SDK packages
         run: |
+          yes | sdkmanager --licenses > /dev/null
           sdkmanager "platforms;android-37" "build-tools;37.0.0" "ndk;30.0.16248370"
 
       - name: install Rust stable with Android targets
