@@ -113,6 +113,7 @@ struct ViewerAudioSettings {
     alarm_sound: String,
     alarm_custom_audio: Option<custom_audio::CustomAudio>,
     spoken_announcement_enabled: bool,
+    announcement_voice: String,
     announcement_speed: f64,
     announcement: String,
     countdown_warning_seconds: u32,
@@ -240,6 +241,7 @@ fn viewer_response(data: AppData, now: f64, tournament_id: Option<&str>) -> View
             alarm_sound: settings.alarm_sound.clone(),
             alarm_custom_audio: settings.alarm_custom_audio.clone(),
             spoken_announcement_enabled: settings.spoken_announcement_enabled,
+            announcement_voice: settings.announcement_voice.clone(),
             announcement_speed: settings.announcement_speed,
             announcement: settings.announcement.clone(),
             countdown_warning_seconds: settings.countdown_warning_seconds,
@@ -2010,6 +2012,7 @@ mod tests {
                 },
                 "volume": 0.1,
                 "spokenAnnouncementEnabled": false,
+                "announcementVoice": "local:voice",
                 "countdownWarningSeconds": 30,
                 "countdownWarningSound": "custom",
                 "countdownWarningCustomAudio": {
@@ -2036,6 +2039,7 @@ mod tests {
         assert_eq!(audio["alarmSound"], "custom");
         assert_eq!(audio["alarmCustomAudio"]["name"], "bell.wav");
         assert_eq!(audio["spokenAnnouncementEnabled"], false);
+        assert_eq!(audio["announcementVoice"], "local:voice");
         assert_eq!(audio["countdownWarningSeconds"], 30);
         assert_eq!(audio["countdownWarningSound"], "custom");
         assert_eq!(audio["countdownWarningCustomAudio"]["name"], "warning.mp3");
