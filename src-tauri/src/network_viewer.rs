@@ -13,6 +13,9 @@ use serde::{Deserialize, Serialize};
 use tauri::{Manager, State};
 use tiny_http::{Header, Method, Response, Server, StatusCode};
 
+#[cfg(dev)]
+include!(concat!(env!("OUT_DIR"), "/network_assets.rs"));
+
 use crate::{
     AppData, PersistenceLock, TimerSettings, Tournament, TournamentChip, TournamentData,
     custom_audio, database_path, read_app_data, storage,
@@ -151,6 +154,27 @@ fn viewer_connection(status: &ViewerStatus) -> ViewerConnection {
     };
     match if_addrs::get_if_addrs() {
         Ok(interfaces) => {
+            #[cfg(target_os = "android")]
+            let interfaces = {
+                let is_emulator = interfaces.iter().any(|interface| {
+                    is_android_emulator_interface(&interface.name, interface.ip())
+                });
+                if is_emulator {
+                    return ViewerConnection {
+                        urls: vec![format!("http://127.0.0.1:{port}/")],
+                        error: None,
+                    };
+                }
+                let has_wireless = interfaces.iter().any(|interface| {
+                    is_mobile_wireless_interface(&interface.name)
+                });
+                interfaces
+                    .into_iter()
+                    .filter(|interface| {
+                        !has_wireless || is_mobile_wireless_interface(&interface.name)
+                    })
+                    .collect::<Vec<_>>()
+            };
             let mut urls: Vec<_> = interfaces
                 .into_iter()
                 .filter_map(|interface| match interface.ip() {
@@ -169,6 +193,16 @@ fn viewer_connection(status: &ViewerStatus) -> ViewerConnection {
             error: Some(format!("Could not find network addresses: {error}")),
         },
     }
+}
+
+#[cfg(target_os = "android")]
+fn is_mobile_wireless_interface(name: &str) -> bool {
+    name.starts_with("wlan") || name.starts_with("wifi") || name.contains("wireless")
+}
+
+#[cfg(target_os = "android")]
+fn is_android_emulator_interface(name: &str, address: std::net::IpAddr) -> bool {
+    name.starts_with("eth") && address == std::net::IpAddr::V4(Ipv4Addr::new(10, 0, 2, 15))
 }
 
 #[tauri::command]
@@ -1093,7 +1127,19 @@ pub fn start(app: tauri::AppHandle) -> ViewerStatus {
                         {
                             return None;
                         }
-                        resolver.get(path.to_string()).map(|asset| asset.bytes)
+                        resolver
+                            .get(path.to_string())
+                            .map(|asset| asset.bytes)
+                            .or_else(|| {
+                                #[cfg(dev)]
+                                {
+                                    generated_asset(path).map(<[u8]>::to_vec)
+                                }
+                                #[cfg(not(dev))]
+                                {
+                                    None
+                                }
+                            })
                     },
                 );
             }
@@ -1115,6 +1161,24 @@ mod tests {
     use super::*;
     use std::io::{Read, Write};
     use std::net::TcpStream;
+
+    #[cfg(dev)]
+    #[test]
+    fn debug_build_embeds_network_app_assets() {
+        let app = String::from_utf8(
+            generated_asset("app.html")
+                .expect("embedded app page")
+                .to_vec(),
+        )
+        .expect("UTF-8 app page");
+        assert!(app.contains("<title>DinkyDonk - App</title>"));
+        let script = app
+            .split("src=\"/")
+            .nth(1)
+            .and_then(|value| value.split('"').next())
+            .expect("bundled app script");
+        assert!(generated_asset(script).is_some());
+    }
 
     #[test]
     fn uses_an_available_port_when_the_preferred_port_is_unavailable() {
