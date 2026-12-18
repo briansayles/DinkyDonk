@@ -9,7 +9,6 @@ on:
 
 jobs:
   publish-tauri:
-    if: false
     permissions:
       contents: write
     strategy:
@@ -64,6 +63,7 @@ jobs:
           args: ${{ matrix.args }}
 
   publish-android:
+    needs: publish-tauri
     permissions:
       contents: write
     runs-on: ubuntu-22.04
@@ -86,7 +86,7 @@ jobs:
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -n 1)"
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses > /dev/null
-          "$SDKMANAGER" "platforms;android-37" "build-tools;37.0.0" "ndk;30.0.16248370"
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370"
 
       - name: install Rust stable with Android targets
         uses: dtolnay/rust-toolchain@stable
