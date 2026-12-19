@@ -301,7 +301,7 @@ export default function TournamentDirector() {
       <div className="td-brand">
         <img
           className="td-brand-icon"
-          src="/dinkydonk_logo_transparent_edges.png"
+          src="/logo.png"
           alt="DinkyDonk logo"
         />
         <h1>Tournament Director</h1>

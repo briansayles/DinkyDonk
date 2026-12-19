@@ -120,7 +120,7 @@ export default function App() {
   return (
     <main className="app-splash">
       <div className="app-splash-content">
-        <img className="app-splash-logo" src="/dinkydonk_logo_transparent_edges.png" alt="DinkyDonk" />
+        <img className="app-splash-logo" src="/logo.png" alt="DinkyDonk" />
         <h1>DinkyDonk</h1>
         <h2>Version {APP_VERSION}</h2>
         <p>DinkyDonk is Free and Open-Source software distributed under the GNU AGPL-3.0-or-later license.</p>

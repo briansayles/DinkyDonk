@@ -12,7 +12,7 @@ export default function PrintHeader({ logoRef, qrRef, tournamentName, subtitle }
   return <div className="print-repeating-header">
     <div className="print-heading">
       <div className="print-brand">
-        <img ref={logoRef} src="/dinkydonk_logo_transparent_edges.png" alt="" />
+        <img ref={logoRef} src="/logo.png" alt="" />
         <strong>DinkyDonk</strong>
       </div>
       <h1>{tournamentName}</h1>
@@ -20,7 +20,7 @@ export default function PrintHeader({ logoRef, qrRef, tournamentName, subtitle }
     </div>
     <div className="print-support">
       <span>DinkyDonk is Free and Open Source Software. Buy the Devloper a Coffee to say Thanks</span>
-      <img ref={qrRef} src="/qr-code.png" alt="Buy Me a Coffee QR code" />
+      <img ref={qrRef} src="/qr-buymecoffee.png" alt="Buy Me a Coffee QR code" />
     </div>
   </div>;
 }
