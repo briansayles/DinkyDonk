@@ -299,7 +299,7 @@ export function GetDinkyDonkLink() {
       rel="noreferrer"
       title="Get DinkyDonk"
     >
-      <img src="/DinkyDonk_QR_Code.png" alt="DinkyDonk GitHub QR code" />
+      <img src="/qr-homepage.png" alt="DinkyDonk GitHub QR code" />
       <span className="timer-qr-caption">Get DinkyDonk for Free</span>
     </a>
   );
@@ -315,7 +315,7 @@ export function SupportDinkyDonkLink() {
       aria-label="Support DinkyDonk on Buy Me a Coffee"
       title="Buy the Developer a Coffee"
     >
-      <img src="/qr-code.png" alt="Buy Me a Coffee QR code" />
+      <img src="/qr-buymecoffee.png" alt="Buy Me a Coffee QR code" />
       <span className="timer-qr-caption">Buy the Developer a Coffee!</span>
     </a>
   );
@@ -496,7 +496,7 @@ export default function TimerPanel({
     <div className={`timer-display${isPaused ? " timer-display-paused" : ""}`}>
       <div className={`timer-current-blinds-row${headerActions ? " timer-current-blinds-row-extra-actions" : ""}`}>
         <div className={`timer-current-blinds-logo-slot${hideQrLinks ? " network-viewer-logo-slot" : ""}`}>
-          <img src="/dinkydonk_logo_transparent_edges.png" alt="DinkyDonk" />
+          <img src="/logo.png" alt="DinkyDonk" />
           {hideQrLinks && <span className="timer-logo-tagline">FREE and OPEN SOURCE</span>}
         </div>
         <div

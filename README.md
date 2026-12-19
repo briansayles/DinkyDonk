@@ -1,15 +1,15 @@
-# <img src="public/dinkydonk-logo.png" alt="DinkyDonk logo" width="180"> 
+# <img src="public/logo.png" alt="DinkyDonk logo" width="180">
 > A fully-functional, easy-to-use, free and open-source desktop poker tournament manager and timer built with Tauri, React, Rust and Vite
 
 ## Screenshots
 
 <p>
-    <img src="public/mocksnap-Multiple Browser Support.jpg" alt="Multiple Displays Support" width="220">
-    <img src="public/mocksnap-Dedicated Tournament Director Screen.jpg" alt="Dedicated Tournament Director Screen" width="220">
-    <img src="public/mocksnap-Color Shift.jpg" alt="Timer Color Shift" width="220">
-    <img src="public/mocksnap-Chips Display.jpg" alt="Timer Chips Display" width="220">
-    <img src="public/mocksnap-Rotating Mystery Bounty Messages.jpg" alt="Supports Mystery Bounty Format" width="220">
-    <img src="public/mocksnap-Print or Export.jpg" alt="Print or Export Setup, Results or Seating Chart" width="220">          
+    <img src="docs/img/portfolio/mocksnap-Multiple Browser Support.jpg" alt="Multiple Displays Support" width="220">
+    <img src="docs/img/portfolio/mocksnap-Dedicated Tournament Director Screen.jpg" alt="Dedicated Tournament Director Screen" width="220">
+    <img src="docs/img/portfolio/mocksnap-Color Shift.jpg" alt="Timer Color Shift" width="220">
+    <img src="docs/img/portfolio/mocksnap-Chips Display.jpg" alt="Timer Chips Display" width="220">
+    <img src="docs/img/portfolio/mocksnap-Rotating Mystery Bounty Messages.jpg" alt="Supports Mystery Bounty Format" width="220">
+    <img src="docs/img/portfolio/mocksnap-Print or Export.jpg" alt="Print or Export Setup, Results or Seating Chart" width="220">
   </p>
 
 
@@ -139,7 +139,7 @@ If you find DinkyDonk useful, please consider supporting its author on [Buy Me a
 
 <p align="center">
   <a href="https://www.buymeacoffee.com/briansayles">
-    <img src="public/qr-code.png" alt="Scan to support DinkyDonk on Buy Me a Coffee" width="220">
+    <img src="public/qr-buymecoffee.png" alt="Scan to support DinkyDonk on Buy Me a Coffee" width="220">
   </a>
 </p>
 

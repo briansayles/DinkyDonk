@@ -69,7 +69,7 @@ export default function AboutPanel() {
       <header className="about-intro">
         <img
           className="about-logo"
-          src="/dinkydonk-logo.png"
+          src="/logo.png"
           alt="DinkyDonk logo"
         />
         <h2>Version {APP_VERSION}</h2>
@@ -110,7 +110,7 @@ export default function AboutPanel() {
         >
           <img
             className="about-support-qr"
-            src="/qr-code.png"
+            src="/qr-buymecoffee.png"
             alt="Scan to support DinkyDonk on Buy Me a Coffee"
           />
         </a>

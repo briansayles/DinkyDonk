@@ -976,8 +976,8 @@ fn viewer_asset(path: &str) -> Option<(&str, &'static str)> {
         "/tournaments" | "/tournaments/" => Some(("tournaments.html", "text/html; charset=utf-8")),
         "/tournament-print.html" => Some(("tournament-print.html", "text/html; charset=utf-8")),
         "/favicon.ico" => Some(("favicon.ico", "image/x-icon")),
-        "/dinkydonk_logo_transparent_edges.png" | "/dinkydonk-logo.png" |
-        "/DinkyDonk_QR_Code.png" | "/qr-code.png" | "/tauri.svg" |
+        "/logo.png" |
+        "/qr-homepage.png" | "/qr-buymecoffee.png" | "/tauri.svg" |
         "/react.svg" | "/vite.svg" => {
             Some((&path[1..], if path.ends_with(".svg") { "image/svg+xml" } else { "image/png" }))
         }
@@ -2087,7 +2087,7 @@ mod tests {
                         "td.html" => Some(b"director entry".to_vec()),
                         "tournaments.html" => Some(b"manager entry".to_vec()),
                         "favicon.ico" => Some(b"icon".to_vec()),
-                        "assets/viewer-abc.js" | "assets/viewer-abc.css" | "qr-code.png" => {
+                        "assets/viewer-abc.js" | "assets/viewer-abc.css" | "qr-buymecoffee.png" => {
                             Some(Vec::new())
                         }
                         _ => None,
@@ -2118,7 +2118,7 @@ mod tests {
         );
         assert!(request(address, "GET", "/assets/viewer-abc.js").starts_with("HTTP/1.1 200"));
         assert!(request(address, "GET", "/assets/viewer-abc.css").starts_with("HTTP/1.1 200"));
-        assert!(request(address, "GET", "/qr-code.png").starts_with("HTTP/1.1 200"));
+        assert!(request(address, "GET", "/qr-buymecoffee.png").starts_with("HTTP/1.1 200"));
         assert!(request(address, "POST", "/api/timer").starts_with("HTTP/1.1 405"));
         assert!(request(address, "GET", "/assets/../settings.json").starts_with("HTTP/1.1 404"));
         let success = request(address, "GET", "/api/timer");
@@ -2186,11 +2186,10 @@ mod tests {
             }
         }
         for path in [
-            "/dinkydonk_logo_transparent_edges.png",
-            "/DinkyDonk_QR_Code.png",
-            "/qr-code.png",
+            "/logo.png",
+            "/qr-homepage.png",
+            "/qr-buymecoffee.png",
             "/favicon.ico",
-            "/dinkydonk-logo.png",
             "/tauri.svg",
             "/react.svg",
             "/vite.svg",

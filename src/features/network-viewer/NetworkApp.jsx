@@ -76,7 +76,7 @@ export default function NetworkApp() {
   return (
     <main className="container network-app">
       <header className="app-heading">
-        <img className="app-heading-logo" src="/dinkydonk_logo_transparent_edges.png" alt="DinkyDonk logo" />
+        <img className="app-heading-logo" src="/logo.png" alt="DinkyDonk logo" />
         <div className="app-heading-copy">
           <h1>DinkyDonk v{APP_VERSION} Poker Tournament Manager and Timer</h1>
           <p className="app-heading-tagline">DinkyDonk is Free and Open-Source</p>
