@@ -8,13 +8,13 @@
  * <https://www.gnu.org/licenses/agpl-3.0.html> for details.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import {
   formatBlinds, formatClock, formatCurrency, getEntryContributions,
   isMysteryBountyTriggered, normalizeMaxPlayersPerTable,
 } from "../../domain/tournament";
-import { MAX_PARTICIPANT_COUNT } from "../../domain/participants";
+import { createPlayerId, MAX_PARTICIPANT_COUNT } from "../../domain/participants";
 import { defaultTimerSettings } from "../settings/timerSettings";
 import TimerIcon from "../timer/TimerIcon";
 import { useTimer } from "../timer/useTimer";
@@ -25,6 +25,22 @@ import { getMysteryBountyMessage } from "../timer/timerMessages";
 import { getNewMysteryBountyPayouts, getViewerSummary } from "../network-viewer/viewerSummary";
 import { getDirectorShareUrl, getRequestedTournamentId, getTimerWindowName, getTournamentPageUrl, getTournamentUrl } from "../network-viewer/viewerShare";
 import { getHostClockOffset } from "./directorClock";
+import {
+  getTrackedPlayerRows,
+  getPlayerDisplayRows,
+  getTableImbalance,
+  getMostRecentlyVacatedSeat,
+  getTableBreakInfo,
+  breakTrackedPlayerTable,
+  entriesForPlayer,
+  generateTrackedPlayerSeating,
+  parsePlayerNames,
+  resizePlayerEntries,
+} from "./playerTracking";
+import {
+  getTournamentEndTimerState,
+  resizeBustouts,
+} from "../../domain/participants";
 
 async function request(path, body) {
   const controller = new AbortController();
@@ -120,6 +136,62 @@ function EditableNumber({
   </span>;
 }
 
+function EditablePlayerText({ label, value, onCommit, disabled }) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  return <input
+    type="text"
+    aria-label={label}
+    value={draft}
+    disabled={disabled}
+    onChange={(event) => setDraft(event.target.value)}
+    onBlur={() => {
+      if (draft.trim() !== value) onCommit(draft.trim());
+    }}
+  />;
+}
+
+function MovePositionSpinner({ label, value, max, values, disabled, onChange }) {
+  const parsed = Number(value);
+  const allowedValues = values?.length
+    ? [...values].sort((first, second) => first - second)
+    : Array.from({ length: max }, (_, index) => index + 1);
+  const current = allowedValues.includes(parsed) ? parsed : allowedValues[0];
+  const currentIndex = allowedValues.indexOf(current);
+  const adjust = (direction) => onChange(String(
+    allowedValues[Math.max(0, Math.min(allowedValues.length - 1, currentIndex + direction))],
+  ));
+  return <span className="td-spinner td-move-position-spinner">
+    <button
+      type="button"
+      aria-label={`Decrease ${label.toLowerCase()}`}
+      disabled={disabled || currentIndex <= 0}
+      onClick={() => adjust(-1)}
+    >−</button>
+    <input
+      type="number"
+      min="1"
+      max={max}
+      step="1"
+      inputMode="none"
+      aria-label={label}
+      value={current}
+      disabled={disabled}
+      onChange={(event) => {
+        const next = Number(event.target.value);
+        if (allowedValues.includes(next)) onChange(event.target.value);
+      }}
+      onBlur={() => onChange(String(current))}
+    />
+    <button
+      type="button"
+      aria-label={`Increase ${label.toLowerCase()}`}
+      disabled={disabled || currentIndex >= allowedValues.length - 1}
+      onClick={() => adjust(1)}
+    >+</button>
+  </span>;
+}
+
 export default function TournamentDirector() {
   const tournamentId = getRequestedTournamentId(window.location);
   const directorApi = getTournamentUrl("/api/td", tournamentId);
@@ -127,6 +199,21 @@ export default function TournamentDirector() {
   const [clockOffset, setClockOffset] = useState(0);
   const [expandedSection, setExpandedSection] = useState("timer");
   const [roundingDraft, setRoundingDraft] = useState(null);
+  const [newPlayerName, setNewPlayerName] = useState("");
+  const [playerError, setPlayerError] = useState("");
+  const [tableImbalance, setTableImbalance] = useState(null);
+  const tableImbalanceDialogRef = useRef(null);
+  const [movePlayer, setMovePlayer] = useState(null);
+  const [moveTableNumber, setMoveTableNumber] = useState("");
+  const [moveSeatNumber, setMoveSeatNumber] = useState("");
+  const movePlayerDialogRef = useRef(null);
+  const [breakTableOpen, setBreakTableOpen] = useState(false);
+  const [breakTableNumber, setBreakTableNumber] = useState("");
+  const [breakTableError, setBreakTableError] = useState("");
+  const breakTableDialogRef = useRef(null);
+  const [breakTableResults, setBreakTableResults] = useState(null);
+  const breakTableResultsDialogRef = useRef(null);
+  const newPlayerInputRef = useRef(null);
   const [printError, setPrintError] = useState("");
   const invokeCommand = useCallback(async (command, args) => {
     let result;
@@ -147,7 +234,7 @@ export default function TournamentDirector() {
           throw new Error("Only the active tournament can be controlled.");
         }
         const mutableFields = [
-          "buyins", "rebuys", "addons", "bounties", "otherPrizePool", "otherChipstack", "bustouts",
+          "playerTracking", "buyins", "rebuys", "addons", "bounties", "otherPrizePool", "otherChipstack", "bustouts",
           "mysteryBountyPayouts",
           "payoutPlaces", "payouts", "payoutRoundTo", "maxPlayersPerTable", "timerIsRunning",
           "timerStartedAt", "timerElapsedMs", "timerGeneration",
@@ -164,6 +251,34 @@ export default function TournamentDirector() {
     setClockOffset(nextOffset);
     return result.data;
   }, [directorApi]);
+
+  useEffect(() => {
+    const dialog = tableImbalanceDialogRef.current;
+    if (!dialog) return;
+    if (tableImbalance && !dialog.open) dialog.showModal();
+    if (!tableImbalance && dialog.open) dialog.close();
+  }, [tableImbalance]);
+
+  useEffect(() => {
+    const dialog = movePlayerDialogRef.current;
+    if (!dialog) return;
+    if (movePlayer && !dialog.open) dialog.showModal();
+    if (!movePlayer && dialog.open) dialog.close();
+  }, [movePlayer]);
+
+  useEffect(() => {
+    const dialog = breakTableDialogRef.current;
+    if (!dialog) return;
+    if (breakTableOpen && !dialog.open) dialog.showModal();
+    if (!breakTableOpen && dialog.open) dialog.close();
+  }, [breakTableOpen]);
+
+  useEffect(() => {
+    const dialog = breakTableResultsDialogRef.current;
+    if (!dialog) return;
+    if (breakTableResults && !dialog.open) dialog.showModal();
+    if (!breakTableResults && dialog.open) dialog.close();
+  }, [breakTableResults]);
   const hostNow = useCallback(() => Date.now() + offset.current, []);
   const controls = useTournaments({ invokeCommand, now: hostNow, reconcilePayouts: false, generateMysteryBounties: true });
   const tournament = controls.activeTournament;
@@ -231,7 +346,43 @@ export default function TournamentDirector() {
     ...(tournament.addonsAllowed ? [{ label: "Add-ons", field: "addonCount", count: snapshot.addonCount, cost: tournament.addonCost, chips: tournament.addonChipstack }] : []),
     ...(tournament.rebuysAllowed ? [{ label: "Rebuys", field: "rebuyCount", count: snapshot.rebuyCount, cost: tournament.rebuyCost, chips: tournament.rebuyChipstack }] : []),
   ] : [];
+  const trackingRows = tournament ? getTrackedPlayerRows(tournament) : [];
+  const mostRecentlyVacatedSeat = tournament
+    ? getMostRecentlyVacatedSeat(tournament)
+    : null;
+  const trackedEntryTypes = tournament ? [
+    ...(tournament.bountiesEnabled ? [{
+      key: "bounties",
+      label: "Bounties",
+      cost: tournament.bountyCost,
+      chips: 0,
+      mandatory: tournament.bountyMandatory,
+    }] : []),
+    ...(tournament.rebuysAllowed ? [{ key: "rebuys", label: "Rebuys", cost: tournament.rebuyCost, chips: tournament.rebuyChipstack }] : []),
+    ...(tournament.addonsAllowed ? [{ key: "addons", label: "Add-ons", cost: tournament.addonCost, chips: tournament.addonChipstack }] : []),
+  ] : [];
   const maxPerTable = tournament ? normalizeMaxPlayersPerTable(tournament.maxPlayersPerTable) : 9;
+  const playerDisplayRows = tournament
+    ? getPlayerDisplayRows(tournament, maxPerTable)
+    : [];
+  const tableBreakInfo = tournament
+    ? getTableBreakInfo(tournament, maxPerTable)
+    : null;
+  const activePlayerCount = trackingRows.filter((player) => !player.bustout).length;
+  const activeTableCount = Math.max(1, Math.ceil(activePlayerCount / maxPerTable));
+  const activeTableNumbers = [...new Set(trackingRows
+    .filter((player) => !player.bustout && player.tableNumber != null)
+    .map((player) => Number(player.tableNumber))
+    .filter((number) => Number.isInteger(number) && number > 0)
+  )].sort((first, second) => first - second);
+  const allActivePlayersSeated = trackingRows
+    .filter((player) => !player.bustout)
+    .every((player) =>
+      player.tableNumber != null && player.seatNumber != null
+    );
+  const moveTableNumbers = allActivePlayersSeated && activeTableNumbers.length
+    ? activeTableNumbers
+    : Array.from({ length: activeTableCount }, (_, index) => index + 1);
   const tableCount = summary?.tableCount ?? 0;
   const currentBlindLevel = timer.currentLevel && !timer.currentLevel.level.isBreak
     ? tournament.levels.slice(0, timer.currentLevel.index + 1)
@@ -266,6 +417,262 @@ export default function TournamentDirector() {
     };
   }
 
+  async function addTrackedPlayer(event) {
+    event.preventDefault();
+    const generatedNameNumbers = trackingRows
+      .map((player) => /^Player (\d+)$/i.exec(player.name))
+      .filter(Boolean)
+      .map((match) => Number(match[1]));
+    const names = parsePlayerNames(
+      newPlayerName,
+      generatedNameNumbers.length ? Math.max(...generatedNameNumbers) + 1 : 1,
+    );
+    const timestamp = hostNow();
+    const saved = await controls.updateTournamentControls(tournament, {
+      buyins: [
+        ...tournament.buyins,
+        ...names.map((name, index) => ({
+          playerId: createPlayerId(),
+          name,
+          timestamp: timestamp + index,
+          tableNumber: null,
+          seatNumber: null,
+          seatLocked: false,
+        })),
+      ],
+    });
+    if (saved) {
+      setNewPlayerName("");
+      setPlayerError("");
+      requestAnimationFrame(() => newPlayerInputRef.current?.focus());
+    }
+  }
+
+  async function updateTrackedPlayer(player, changes) {
+    const nextName = changes.name?.trim() ?? player.name;
+    if (!nextName) {
+      setPlayerError("Player names cannot be blank.");
+      return;
+    }
+    const renameEntries = (entries) => (entries ?? []).map((entry) =>
+      entry.playerId === player.playerId
+        ? { ...entry, name: nextName }
+        : entry
+    );
+    const buyins = tournament.buyins.map((entry) => entry.playerId === player.playerId ? {
+      ...entry,
+      name: nextName,
+      tableNumber: changes.tableNumber === undefined ? entry.tableNumber ?? null : changes.tableNumber,
+      seatNumber: changes.seatNumber === undefined ? entry.seatNumber ?? null : changes.seatNumber,
+      seatLocked: changes.seatLocked === undefined ? Boolean(entry.seatLocked) : changes.seatLocked,
+    } : entry);
+    const saved = await controls.updateTournamentControls(tournament, {
+      buyins,
+      rebuys: renameEntries(tournament.rebuys),
+      addons: renameEntries(tournament.addons),
+      bounties: renameEntries(tournament.bounties),
+      bustouts: renameEntries(tournament.bustouts),
+    });
+    if (saved) setPlayerError("");
+    return saved;
+  }
+
+  async function updateTrackedEntry(player, field, count) {
+    const parsed = Number(count);
+    if (!Number.isInteger(parsed) || parsed < 0 || parsed > MAX_PARTICIPANT_COUNT) {
+      setPlayerError(`Enter a whole-number entry count between 0 and ${MAX_PARTICIPANT_COUNT}.`);
+      return;
+    }
+    const nextCount = parsed;
+    await controls.updateTournamentControls(tournament, {
+      [field]: resizePlayerEntries(tournament[field], player, nextCount, hostNow()),
+    });
+  }
+
+  async function generateRandomPlayerSeating() {
+    try {
+      const seated = generateTrackedPlayerSeating(
+        trackingRows,
+        maxPerTable,
+      );
+      const seatedById = new Map(seated.map((player) => [player.playerId, player]));
+      const buyins = tournament.buyins.map((buyin) => {
+        const seat = seatedById.get(buyin.playerId);
+        if (!seat) return buyin;
+        return {
+          ...buyin,
+          tableNumber: seat.tableNumber,
+          seatNumber: seat.seatNumber,
+        };
+      });
+      await controls.updateTournamentControls(tournament, { buyins });
+      setPlayerError("");
+    } catch (error) {
+      setPlayerError(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  async function clearPlayerSeating() {
+    const buyins = tournament.buyins.map((player) => ({
+      ...player,
+      tableNumber: null,
+      seatNumber: null,
+      seatLocked: false,
+    }));
+    const saved = await controls.updateTournamentControls(tournament, { buyins });
+    if (saved) {
+      setPlayerError("");
+      setMovePlayer(null);
+    }
+  }
+
+  function openBreakTableDialog() {
+    const suggestedTable = tableBreakInfo?.candidateTableNumbers[0] ??
+      tableBreakInfo?.tables[0]?.tableNumber;
+    setBreakTableNumber(String(suggestedTable ?? ""));
+    setBreakTableError("");
+    setBreakTableOpen(true);
+  }
+
+  async function breakTable(event) {
+    event.preventDefault();
+    try {
+      const reassigned = breakTrackedPlayerTable(
+        trackingRows,
+        breakTableNumber,
+        maxPerTable,
+      );
+      const reassignedById = new Map(
+        reassigned.map((player) => [player.playerId, player]),
+      );
+      const buyins = tournament.buyins.map((buyin) => {
+        const next = reassignedById.get(buyin.playerId);
+        if (!next) return buyin;
+        return {
+          ...buyin,
+          tableNumber: next.tableNumber,
+          seatNumber: next.seatNumber,
+          seatLocked: next.seatLocked,
+        };
+      });
+      if (await controls.updateTournamentControls(tournament, { buyins })) {
+        setBreakTableResults(reassigned
+          .filter((player) =>
+            Number(player.tableNumber) !== Number(breakTableNumber)
+          )
+          .filter((player) => trackingRows.some((original) =>
+            original.playerId === player.playerId &&
+            Number(original.tableNumber) === Number(breakTableNumber)
+          ))
+          .sort((first, second) =>
+            Number(first.tableNumber) - Number(second.tableNumber) ||
+            Number(first.seatNumber) - Number(second.seatNumber)
+          )
+          .map(({ playerId, name, tableNumber, seatNumber }) => ({
+            playerId,
+            name,
+            tableNumber,
+            seatNumber,
+          })));
+        setBreakTableOpen(false);
+        setBreakTableError("");
+      }
+    } catch (error) {
+      setBreakTableError(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  async function toggleTrackedBustout(player) {
+    let bustouts;
+    let buyins = tournament.buyins;
+    const timerState = {};
+    if (player.bustout) {
+      bustouts = tournament.bustouts.filter((entry) =>
+        entry.playerId !== player.playerId
+      );
+    } else {
+      bustouts = resizeBustouts(tournament, tournament.bustouts.length + 1, hostNow());
+      bustouts[0] = { ...bustouts[0], playerId: player.playerId, name: player.name };
+      buyins = tournament.buyins.map((entry) =>
+        entry.playerId === player.playerId ? { ...entry, seatLocked: false } : entry
+      );
+      Object.assign(timerState, getTournamentEndTimerState(
+        tournament,
+        bustouts.length,
+        hostNow(),
+      ) ?? {});
+    }
+    const saved = await controls.updateTournamentControls(tournament, {
+      buyins,
+      bustouts,
+      ...timerState,
+    });
+    if (saved && !player.bustout) {
+      const nextTournament = { ...tournament, buyins, bustouts };
+      const imbalance = getTableImbalance(nextTournament, player.tableNumber);
+      const breakInfo = getTableBreakInfo(nextTournament, maxPerTable);
+      setTableImbalance(imbalance || breakInfo.canBreak
+        ? { ...(imbalance ?? {}), breakInfo }
+        : null);
+    }
+  }
+
+  function openMovePlayerDialog(player) {
+    setMoveTableNumber(String(Math.max(
+      1,
+      Math.min(
+        Math.max(...moveTableNumbers),
+        moveTableNumbers.includes(Number(player.tableNumber))
+          ? Number(player.tableNumber)
+          : moveTableNumbers[0] ?? 1,
+      ),
+    )));
+    setMoveSeatNumber(String(Math.max(
+      1,
+      Math.min(maxPerTable, Number(player.seatNumber) || 1),
+    )));
+    setMovePlayer(player);
+  }
+
+  async function moveTrackedPlayer(tableNumber, seatNumber) {
+    if (!movePlayer) return;
+    const table = Number(tableNumber);
+    const seat = Number(seatNumber);
+    if (!moveTableNumbers.includes(table) ||
+        !Number.isInteger(seat) || seat < 1 || seat > maxPerTable) {
+      setPlayerError(`Choose an active table and seat 1-${maxPerTable}.`);
+      return;
+    }
+    const occupyingPlayer = trackingRows.find((player) =>
+      player.playerId !== movePlayer.playerId &&
+      !player.bustout &&
+      Number(player.tableNumber) === table &&
+      Number(player.seatNumber) === seat
+    );
+    if (occupyingPlayer) {
+      setPlayerError(`Table ${table}, seat ${seat} is occupied by ${occupyingPlayer.name}.`);
+      return;
+    }
+    const saved = await updateTrackedPlayer(movePlayer, {
+      tableNumber: table,
+      seatNumber: seat,
+    });
+    if (saved) setMovePlayer(null);
+  }
+
+  async function removeTrackedPlayer(player) {
+    const withoutPlayer = (entries) => (entries ?? []).filter(
+      (entry) => entry.playerId !== player.playerId,
+    );
+    await controls.updateTournamentControls(tournament, {
+      buyins: withoutPlayer(tournament.buyins),
+      rebuys: withoutPlayer(tournament.rebuys),
+      addons: withoutPlayer(tournament.addons),
+      bounties: withoutPlayer(tournament.bounties),
+      bustouts: withoutPlayer(tournament.bustouts),
+    });
+  }
+
   async function printReport(report) {
     setPrintError("");
     try {
@@ -295,6 +702,176 @@ export default function TournamentDirector() {
   }
 
   return <main className="td-page">
+    <dialog
+      ref={breakTableResultsDialogRef}
+      className="td-break-table-results-dialog"
+      aria-labelledby="td-break-table-results-heading"
+      onCancel={(event) => {
+        event.preventDefault();
+        setBreakTableResults(null);
+      }}
+    >
+      {breakTableResults && <>
+        <h2 id="td-break-table-results-heading">Table broken</h2>
+        <p>New player assignments:</p>
+        <ul>
+          {breakTableResults.map((player) => <li key={player.playerId}>
+            <strong>{player.name}</strong> — Table {player.tableNumber}, Seat {player.seatNumber}
+          </li>)}
+        </ul>
+        <button
+          type="button"
+          onClick={() => setBreakTableResults(null)}
+          autoFocus
+        >OK</button>
+      </>}
+    </dialog>
+    <dialog
+      ref={breakTableDialogRef}
+      className="td-break-table-dialog"
+      aria-labelledby="td-break-table-heading"
+      onCancel={(event) => {
+        event.preventDefault();
+        setBreakTableOpen(false);
+      }}
+    >
+      <form onSubmit={breakTable}>
+        <h2 id="td-break-table-heading">Break a table</h2>
+        <p>Select a table to redistribute its active players to the other tables.</p>
+        {tableBreakInfo?.canBreak && tableBreakInfo.tables.length === 2 && <p>
+          Since only two tables remain, use <strong>Generate random seating</strong> instead to
+          assign every final-table seat randomly.
+        </p>}
+        <button
+          type="button"
+          disabled={controls.saving || !tournament?.timerIsRunning}
+          onClick={timer.toggleTimer}
+        >{tournament?.timerIsRunning ? "Pause timer" : "Timer paused"}</button>
+        {tableBreakInfo?.candidateTableNumbers.length > 0 && <p>
+          Suggested: {tableBreakInfo.candidateTableNumbers
+            .map((number) => `Table ${number}`)
+            .join(", ")} ({tableBreakInfo.tables.find((table) =>
+              table.tableNumber === tableBreakInfo.candidateTableNumbers[0]
+            )?.count} players each).
+        </p>}
+        <label>
+          Table to break
+          <select
+            value={breakTableNumber}
+            disabled={controls.saving}
+            onChange={(event) => {
+              setBreakTableNumber(event.target.value);
+              setBreakTableError("");
+            }}
+          >
+            {tableBreakInfo?.tables.map((table) => <option key={table.tableNumber} value={table.tableNumber}>
+              Table {table.tableNumber} ({table.count} players)
+              {tableBreakInfo.candidateTableNumbers.includes(table.tableNumber) ? " — suggested" : ""}
+            </option>)}
+          </select>
+        </label>
+        {breakTableError && <p className="td-error" role="alert">{breakTableError}</p>}
+        <div className="td-break-table-actions">
+          <button type="button" onClick={() => setBreakTableOpen(false)}>Cancel</button>
+          <button type="submit" disabled={controls.saving || !breakTableNumber}>Break Table {breakTableNumber}</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog
+      ref={movePlayerDialogRef}
+      className="td-move-player-dialog"
+      aria-labelledby="td-move-player-heading"
+      onCancel={(event) => {
+        event.preventDefault();
+        setMovePlayer(null);
+      }}
+    >
+      {movePlayer && <>
+        <h2 id="td-move-player-heading">Move {movePlayer.name}</h2>
+        {!mostRecentlyVacatedSeat && <p>No vacated seat is currently available.</p>}
+        <form onSubmit={(event) => {
+          event.preventDefault();
+          moveTrackedPlayer(moveTableNumber, moveSeatNumber);
+        }}>
+          <label>
+            Table
+            <MovePositionSpinner
+              label={`Table for ${movePlayer.name}`}
+              value={moveTableNumber}
+              max={Math.max(...moveTableNumbers, 1)}
+              values={moveTableNumbers}
+              disabled={controls.saving}
+              onChange={setMoveTableNumber}
+            />
+          </label>
+          <label>
+            Seat
+            <MovePositionSpinner
+              label={`Seat for ${movePlayer.name}`}
+              value={moveSeatNumber}
+              max={maxPerTable}
+              disabled={controls.saving}
+              onChange={setMoveSeatNumber}
+            />
+          </label>
+          <button type="submit" disabled={controls.saving}>Assign seat manually</button>
+        </form>
+        {playerError && <p className="td-error" role="alert">{playerError}</p>}
+        <div className="td-move-player-actions">
+          <button type="button" onClick={() => setMovePlayer(null)}>Cancel</button>
+          {mostRecentlyVacatedSeat && <button
+            type="button"
+            disabled={controls.saving}
+            onClick={() => {
+              moveTrackedPlayer(
+                mostRecentlyVacatedSeat.tableNumber,
+                mostRecentlyVacatedSeat.seatNumber,
+              );
+            }}
+          >
+            Move to Table {mostRecentlyVacatedSeat.tableNumber}, Seat {mostRecentlyVacatedSeat.seatNumber}
+          </button>}
+        </div>
+      </>}
+    </dialog>
+    <dialog
+      ref={tableImbalanceDialogRef}
+      className="td-table-imbalance-dialog"
+      aria-labelledby="td-table-imbalance-heading"
+      onCancel={(event) => {
+        event.preventDefault();
+        setTableImbalance(null);
+      }}
+    >
+      {tableImbalance && <>
+        <h2 id="td-table-imbalance-heading">
+          {tableImbalance.tables ? "Table imbalance" : "Table break available"}
+        </h2>
+        {tableImbalance.tables && <>
+          <p>
+            The remaining seated players are unevenly distributed. Review the seating assignments.
+          </p>
+          <p>
+            {tableImbalance.tables.map((table) =>
+              `Table ${table.tableNumber}: ${table.count}`
+            ).join(" · ")}
+          </p>
+        </>}
+        {tableImbalance.suggestedFromTableNumber != null && <p>
+          Suggested move: move one player from Table {tableImbalance.suggestedFromTableNumber} to
+          Table {tableImbalance.targetTableNumber}.
+        </p>}
+        {tableImbalance.breakInfo?.canBreak && <p>
+          {tableImbalance.breakInfo.tables.length === 2
+            ? "All remaining players fit at one final table. Use Generate random seating to assign every final-table seat randomly."
+            : <>A table can be broken down. Fewest-player candidate: {" "}
+              {tableImbalance.breakInfo.candidateTableNumbers
+                .map((number) => `Table ${number}`)
+                .join(", ")}.</>}
+        </p>}
+        <button type="button" onClick={() => setTableImbalance(null)} autoFocus>OK</button>
+      </>}
+    </dialog>
     <MysteryBountyDialog notifications={controls.payoutNotifications}
       onDismiss={controls.dismissPayoutNotification} />
     <header>
@@ -373,50 +950,294 @@ export default function TournamentDirector() {
         </div>
         </div>}
       </section>
+        {/* Entries are managed through the Players card.
         <section className="td-card" {...sectionProps("entries")}>
           <h3><span>Entries <span className="td-heading-summary">{snapshot.buyinCount.toLocaleString()} starting · {formatCurrency(summary.totalPrizePool)} prize pool</span></span><span className="td-heading-actions"><button className="td-reset-button" type="button" disabled={controls.saving} onClick={() => controls.resetEntryCounts(tournament)} aria-label="Reset entries" title="Reset entries"><TimerIcon name="reset" /></button>{collapseButton("entries")}</span></h3>
-          {expandedSection === "entries" && <div className="td-card-content td-scroll" tabIndex={0} role="region" aria-label="Entries details"><table className="td-entries-table"><thead><tr><th>Type</th><th>Count</th><th className="td-number">Chips</th><th className="td-number">Prize pool</th></tr></thead>
+          {expandedSection === "entries" && <div className="td-card-content td-scroll" tabIndex={0} role="region" aria-label="Entries details">
+            <p className="td-readonly-note">Entry totals are read-only; use Player Tracking to add and manage entries.</p>
+            <table className="td-entries-table"><thead><tr><th>Type</th><th>Count</th><th className="td-number">Chips</th><th className="td-number">Prize pool</th></tr></thead>
             <tbody>{entries.map((entry) => {
               const amounts = getEntryContributions(entry.count, entry.cost, entry.chips);
-              return <tr key={entry.field}><th>{entry.label}</th><td>{field(entry.field, entry.count, { label: `${entry.label} count`, max: MAX_PARTICIPANT_COUNT, spinner: true, spinnerOnly: entry.field === "buyinCount" })}</td>
+              return <tr key={entry.field}><th>{entry.label}</th>              <td>{field(entry.field, entry.count, { label: `${entry.label} count`, max: MAX_PARTICIPANT_COUNT, spinner: true, spinnerOnly: entry.field === "buyinCount", disabled: true })}</td>
                 <td className="td-number" data-label="Chips">{amounts.chipsInPlay.toLocaleString()}</td><td className="td-number" data-label="Prize pool">{formatCurrency(amounts.contribution)}</td></tr>;
             })}
-            <tr><th>Other</th><td>—</td><td className="td-number" data-label="Chips">{field("otherChipstack", tournament.otherChipstack, { label: "Other chips", step: "any" })}</td>
-              <td className="td-number" data-label="Prize pool">{field("otherPrizePool", tournament.otherPrizePool, { label: "Other prize pool", step: "any" })}</td></tr></tbody>
+            <tr><th>Other</th><td>—</td><td className="td-number" data-label="Chips">{field("otherChipstack", tournament.otherChipstack, { label: "Other chips", step: "any", disabled: true })}</td>
+              <td className="td-number" data-label="Prize pool">{field("otherPrizePool", tournament.otherPrizePool, { label: "Other prize pool", step: "any", disabled: true })}</td></tr></tbody>
             <tfoot><tr><th colSpan="2">Main prize pool</th><td className="td-number" data-label="Chips">{summary.totalChipsInPlay.toLocaleString()}</td><td className="td-number" data-label="Prize pool">{formatCurrency(summary.totalPrizePool)}</td></tr>
               {tournament.bountiesEnabled && <tr className="td-bounty-spacer" aria-hidden="true"><td colSpan="4" /></tr>}
               {tournament.bountiesEnabled && <tr className="td-bounty-row"><th>Bounties</th><td>
                 {tournament.bountyMandatory ? snapshot.buyinCount : field("bountyCount", snapshot.bountyCount, {
-                  label: "Bounties count", max: MAX_PARTICIPANT_COUNT, spinner: true,
+                  label: "Bounties count", max: MAX_PARTICIPANT_COUNT, spinner: true, disabled: true,
                 })}
               </td><td className="td-number" data-label="Chips">—</td><td className="td-number" data-label="Bounty prize pool">{formatCurrency(summary.bountyPrizePool)}</td></tr>}
               {tournament.bountiesEnabled && <tr><th colSpan="3">Bounty prize pool</th><td className="td-number">{formatCurrency(summary.bountyPrizePool)}</td></tr>}
             </tfoot>
           </table></div>}
         </section>
-        <section className="td-card" {...sectionProps("tables")}>
-          <h3><span>Tables <span className="td-heading-summary">{tableCount.toLocaleString()} total</span></span><span className="td-heading-actions">
-            <button type="button" disabled={controls.saving || Boolean(controls.storageError) || summary.remainingPlayers === 0}
-              onClick={() => printReport("seating")}>Print seating chart</button>
-            <button className="td-reset-button" type="button" disabled={controls.saving} onClick={() => controls.resetTables(tournament)} aria-label="Reset tables" title="Reset tables"><TimerIcon name="reset" /></button>
-            {collapseButton("tables")}
+        */}
+        <section className="td-card" {...sectionProps("player tracking")}>
+          <h3><span>Players <span className="td-heading-summary">
+            {snapshot.buyinCount.toLocaleString()} starting · {summary.remainingPlayers.toLocaleString()} remaining · {snapshot.bustoutCount.toLocaleString()} busted · {formatCurrency(summary.totalPrizePool)} prize pool
+            {tournament.bountiesEnabled && <> · {formatCurrency(summary.bountyPrizePool)} bounty pool</>}
+          </span></span><span className="td-heading-actions">
+            <button
+              className="td-reset-button"
+              type="button"
+              disabled={controls.saving}
+              onClick={() => controls.resetEntryCounts(tournament)}
+              aria-label="Reset player tracking"
+              title="Reset player tracking"
+            ><TimerIcon name="reset" /></button>
+            {collapseButton("player tracking")}
           </span></h3>
-          {expandedSection === "tables" && <div className="td-card-content" tabIndex={0} role="region" aria-label="Tables details">
-            <div>Max per table {field("maxPlayersPerTable", maxPerTable, { label: "Maximum players per table", spinner: true })}</div>
-            <p>{tableCount.toLocaleString()} {tableCount === 1 ? "table" : "tables"}; {summary.remainingPlayers.toLocaleString()} players</p>
-            {tableCount > 0 && <p>
-              {largeTables > 0 && `${largeTables} ${largeTables === 1 ? "table" : "tables"} of ${smallTable + 1}; `}
-              {tableCount - largeTables} {tableCount - largeTables === 1 ? "table" : "tables"} of {smallTable}
-            </p>}
+          {expandedSection === "player tracking" && <div className="td-card-content td-scroll" tabIndex={0} role="region" aria-label="Player tracking details">
+            <table className="td-player-table">
+              <thead><tr>
+                <th>Player Name</th>
+                <th>Buy-in</th>
+                {trackedEntryTypes.map((type) =>
+                  <th className="td-player-entry-column" key={type.key}>{type.label}</th>
+                )}
+                <th className="td-player-position-column">Seat</th>
+                <th className="td-player-lock-column">Lock</th>
+                <th className="td-number">Chips</th>
+                <th className="td-number td-player-prize-pool-column">Prize pool</th>
+                <th className="td-number td-player-bounty-pool-column">Bounty pool</th>
+                <th>Bustout</th>
+                <th className="td-player-move-column">Move</th>
+                <th className="td-player-remove-column" aria-label="Remove player"></th>
+              </tr></thead>
+              <tbody>
+                {playerDisplayRows.map((player, index) => {
+                  const previousPlayer = playerDisplayRows[index - 1];
+                  const playerGroup = player.bustout
+                    ? "busted"
+                    : player.tableNumber != null && player.seatNumber != null
+                      ? `table:${player.tableNumber}`
+                      : "unassigned";
+                  const previousGroup = !previousPlayer
+                    ? null
+                    : previousPlayer.bustout
+                      ? "busted"
+                      : previousPlayer.tableNumber != null && previousPlayer.seatNumber != null
+                        ? `table:${previousPlayer.tableNumber}`
+                        : "unassigned";
+                  const startsGroup = playerGroup !== previousGroup;
+                  const groupMembers = playerDisplayRows.filter((row) => {
+                    const rowGroup = row.bustout
+                      ? "busted"
+                      : row.tableNumber != null && row.seatNumber != null
+                        ? `table:${row.tableNumber}`
+                        : "unassigned";
+                    return rowGroup === playerGroup && !row.vacant;
+                  });
+                  const groupHeading = player.bustout
+                    ? `Busted players (${groupMembers.length})`
+                    : playerGroup === "unassigned"
+                      ? `Unassigned players (${groupMembers.length})`
+                      : `Table ${player.tableNumber} (${groupMembers.length} occupied, ${maxPerTable - groupMembers.length} empty)`;
+                  if (player.vacant) {
+                    return <Fragment key={player.playerId}>
+                      {startsGroup && <tr className="td-player-group-heading">
+                        <th colSpan={10 + trackedEntryTypes.length}>{groupHeading}</th>
+                      </tr>}
+                      <tr className="td-player-vacant td-player-seat-row">
+                        <td></td>
+                        <td></td>
+                        {trackedEntryTypes.map((type) =>
+                          <td key={type.key}></td>
+                        )}
+                        <td className="td-player-seat-cell td-player-position-value">{player.seatNumber}</td>
+                        <td colSpan="7"></td>
+                      </tr>
+                    </Fragment>;
+                  }
+                  const playerEntries = {
+                    rebuys: entriesForPlayer(tournament.rebuys, player.playerId).length,
+                    addons: entriesForPlayer(tournament.addons, player.playerId).length,
+                    bounties: tournament.bountyMandatory ? 1 : entriesForPlayer(tournament.bounties, player.playerId).length,
+                  };
+                  const chips = Number(tournament.startingChipstack ?? 0) +
+                    playerEntries.rebuys * Number(tournament.rebuyChipstack ?? 0) +
+                    playerEntries.addons * Number(tournament.addonChipstack ?? 0);
+                  const prizePool = Number(tournament.buyinCost ?? 0) +
+                    playerEntries.rebuys * Number(tournament.rebuyCost ?? 0) +
+                    playerEntries.addons * Number(tournament.addonCost ?? 0);
+                  const bountyPrizePool = tournament.bountiesEnabled
+                    ? playerEntries.bounties * Number(tournament.bountyCost ?? 0)
+                    : 0;
+                  return <Fragment key={player.playerId}>
+                    {startsGroup && <tr className="td-player-group-heading">
+                      <th colSpan={10 + trackedEntryTypes.length}>{groupHeading}</th>
+                    </tr>}
+                    <tr className={[
+                      player.bustout ? "td-player-busted" : "",
+                      !player.bustout && player.tableNumber != null && player.seatNumber != null
+                        ? "td-player-seat-row"
+                        : "",
+                    ].filter(Boolean).join(" ") || undefined}>
+                    <td><EditablePlayerText
+                      label={`Name for ${player.name}`}
+                      value={player.name}
+                      disabled={controls.saving}
+                      onCommit={(name) => updateTrackedPlayer(player, { name })}
+                    /></td>
+                    <td className="td-number">1</td>
+                    {trackedEntryTypes.map((type) => <td className="td-number td-player-entry-column" key={type.key}>
+                      {type.mandatory ? 1 : <input
+                        type="number"
+                        min="0"
+                        max={MAX_PARTICIPANT_COUNT}
+                        step="1"
+                        aria-label={`${type.label} for ${player.name}`}
+                        defaultValue={playerEntries[type.key]}
+                        disabled={controls.saving}
+                        key={`${player.name}:${type.key}:${playerEntries[type.key]}`}
+                        onBlur={(event) => updateTrackedEntry(player, type.key, event.target.value)}
+                      />}
+                    </td>)}
+                    <td className="td-player-seat-cell td-player-position-value">
+                      {player.bustout ? null : player.seatNumber ?? "—"}
+                    </td>
+                    <td className="td-player-lock-cell">{player.bustout ? null : <button
+                      type="button"
+                      className={`td-player-lock${player.seatLocked ? " active" : ""}`}
+                      disabled={controls.saving}
+                      aria-label={`${player.seatLocked ? "Unlock" : "Lock"} seat for ${player.name}`}
+                      aria-pressed={player.seatLocked}
+                      title={player.seatLocked ? "Unlock seat" : "Lock seat"}
+                      onClick={() => updateTrackedPlayer(player, { seatLocked: !player.seatLocked })}
+                    >{player.seatLocked ? "🔒" : "🔓"}</button>}</td>
+                    <td className="td-number" data-label="Chips">{chips.toLocaleString()}</td>
+                    <td className="td-number td-player-prize-pool-column" data-label="Prize pool">{formatCurrency(prizePool)}</td>
+                    <td className="td-number td-player-bounty-pool-column" data-label="Bounty pool">{formatCurrency(bountyPrizePool)}</td>
+                    <td><button
+                      type="button"
+                      className="td-player-bustout"
+                      disabled={controls.saving}
+                      onClick={() => toggleTrackedBustout(player)}
+                    >{player.bustout ? "Restore" : "Bust"}</button></td>
+                    <td>{!player.bustout && <button
+                      type="button"
+                      className="td-player-move"
+                      disabled={controls.saving}
+                      onClick={() => {
+                        setPlayerError("");
+                        openMovePlayerDialog(player);
+                      }}
+                    >Move</button>}</td>
+                    <td><button
+                      type="button"
+                      className="td-player-remove"
+                      disabled={controls.saving}
+                      aria-label={`Remove ${player.name}`}
+                      title={`Remove ${player.name}`}
+                      onClick={() => removeTrackedPlayer(player)}
+                    >×</button></td>
+                    </tr>
+                  </Fragment>;
+                })}
+                {trackingRows.length === 0 && <tr><td className="td-player-empty" colSpan={10 + trackedEntryTypes.length}>No named players entered.</td></tr>}
+              </tbody>
+              {trackingRows.length > 0 && <tfoot><tr className="td-player-totals">
+                <th>Totals</th>
+                <td className="td-number">{trackingRows.length.toLocaleString()}</td>
+                {trackedEntryTypes.map((type) => <td className="td-number" key={type.key}>
+                  {type.mandatory
+                    ? trackingRows.length.toLocaleString()
+                    : trackingRows.reduce((total, player) =>
+                        total + entriesForPlayer(tournament[type.key], player.playerId).length, 0
+                      ).toLocaleString()
+                  }
+                </td>)}
+                <td>—</td>
+                <td>—</td>
+                <td className="td-number">
+                  {trackingRows.reduce((total, player) =>
+                    total + Number(tournament.startingChipstack ?? 0) +
+                    player.rebuyCount * Number(tournament.rebuyChipstack ?? 0) +
+                    player.addonCount * Number(tournament.addonChipstack ?? 0),
+                  0).toLocaleString()}
+                </td>
+                <td className="td-number">{formatCurrency(trackingRows.reduce((total, player) =>
+                  total + Number(tournament.buyinCost ?? 0) +
+                  player.rebuyCount * Number(tournament.rebuyCost ?? 0) +
+                  player.addonCount * Number(tournament.addonCost ?? 0),
+                0))}</td>
+                <td className="td-number">{formatCurrency(trackingRows.reduce((total, player) =>
+                  total + (tournament.bountiesEnabled
+                    ? (tournament.bountyMandatory ? 1 : player.bountyCount) * Number(tournament.bountyCost ?? 0)
+                    : 0),
+                0))}</td>
+                <td>{trackingRows.filter((player) => player.bustout).length.toLocaleString()}</td>
+                <td>—</td>
+                <td>—</td>
+              </tr></tfoot>}
+            </table>
+            <form className="td-player-add-form" onSubmit={addTrackedPlayer}>
+              <label>
+                Player name(s)
+                <input
+                  ref={newPlayerInputRef}
+                  type="text"
+                  placeholder="Player name; another player"
+                  title="Multiple names can be entered, separated by semicolons. To add n un-named players all at once, enter n-1 semicolons."
+                  value={newPlayerName}
+                  disabled={controls.saving}
+                  onChange={(event) => setNewPlayerName(event.target.value)}
+                />
+              </label>
+              <button type="submit" disabled={controls.saving}>Add player(s)</button>
+            </form>
+            <div className="td-player-seating-controls">
+              <div className="td-max-players">
+                <span>Players per table</span>
+                {field("maxPlayersPerTable", maxPerTable, {
+                  label: "Maximum players per table",
+                  spinner: true,
+                })}
+              </div>
+              <button
+                type="button"
+                className="td-random-seating"
+                disabled={controls.saving || trackingRows.length === 0}
+                onClick={generateRandomPlayerSeating}
+              >Generate random seating</button>
+              <button
+                type="button"
+                disabled={controls.saving || !tableBreakInfo?.canBreak}
+                onClick={openBreakTableDialog}
+              >Break a table</button>
+              <button
+                type="button"
+                disabled={controls.saving || Boolean(controls.storageError) || summary.remainingPlayers === 0 ||
+                  trackingRows.some((player) => !player.bustout &&
+                    (player.tableNumber == null || player.seatNumber == null))}
+                onClick={() => printReport("seating")}
+              >Print seating chart</button>
+              <button
+                type="button"
+                disabled={controls.saving ||
+                  !trackingRows.some((player) =>
+                    player.tableNumber != null ||
+                    player.seatNumber != null ||
+                    player.seatLocked
+                  )}
+                onClick={clearPlayerSeating}
+              >Clear seating assignments</button>
+            </div>
+            {playerError && <p className="td-error" role="alert">{playerError}</p>}
           </div>}
         </section>
+        {/* Bustouts are managed through the Players card.
         <section className="td-card" {...sectionProps("bustouts")}>
           <h3><span>Bustouts <span className="td-heading-summary">{snapshot.bustoutCount.toLocaleString()} total</span></span><span className="td-heading-actions"><button className="td-reset-button" type="button" disabled={controls.saving} onClick={() => controls.resetBustoutCount(tournament)} aria-label="Reset bustouts" title="Reset bustouts"><TimerIcon name="reset" /></button>{collapseButton("bustouts")}</span></h3>
           {expandedSection === "bustouts" && <div className="td-card-content" tabIndex={0} role="region" aria-label="Bustouts details">
-            <div>Busted {field("bustoutCount", snapshot.bustoutCount, { label: "Bustouts count", max: Math.min(MAX_PARTICIPANT_COUNT, snapshot.buyinCount), spinner: true, spinnerOnly: true })}</div>
+            <div>Busted {field("bustoutCount", snapshot.bustoutCount, { label: "Bustouts count", max: Math.min(MAX_PARTICIPANT_COUNT, snapshot.buyinCount), spinner: true, spinnerOnly: true, disabled: true })}</div>
             <p>Remaining: {summary.remainingPlayers.toLocaleString()}</p><p>Average chipstack: {summary.averageChipstack.toLocaleString()}</p>
           </div>}
         </section>
+        */}
         <section className="td-card" {...sectionProps("payouts")}>
           <h3><span>Payouts <span className="td-heading-summary">{formatCurrency(payoutTotal)} total</span></span><span className="td-heading-actions"><button className="td-reset-button" type="button" disabled={controls.saving || !tournament.allowPayoutOverride} onClick={() => { setRoundingDraft(null); controls.resetPayouts(tournament); }} aria-label="Reset payouts" title="Reset payouts"><TimerIcon name="reset" /></button>{collapseButton("payouts")}</span></h3>
           {expandedSection === "payouts" && <div className="td-card-content" tabIndex={0} role="region" aria-label="Payouts details">

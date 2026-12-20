@@ -126,10 +126,16 @@ export function getNewPayoutNotifications(previous, tournament) {
   const bounties = new Map(
     getNewMysteryBountyPayouts(previous, tournament).map((event) => [event.place, event]),
   );
-  return tournament.bustouts.slice(0, added).reverse().flatMap(({ place, payout }) => {
+  return tournament.bustouts.slice(0, added).reverse().flatMap(({ name, place, payout }) => {
     const notifications = [];
     if (Number.isInteger(place) && place > 0 && Number.isFinite(payout) && payout > 0) {
-      notifications.push({ kind: "prize", tournamentName: tournament.name, place, amount: payout });
+      notifications.push({
+        kind: "prize",
+        tournamentName: tournament.name,
+        ...(name ? { playerName: name } : {}),
+        place,
+        amount: payout,
+      });
     }
     const bounty = bounties.get(place);
     if (bounty) notifications.push({ ...bounty, kind: "bounty" });

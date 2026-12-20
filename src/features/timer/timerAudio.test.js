@@ -217,11 +217,11 @@ test("payout speech is independent and works with sound off, but not while muted
   const spoken = [];
   const settings = { ...defaultTimerSettings, payoutSound: "off", mysteryBountySound: "off",
     payoutSpeechEnabled: true, mysteryBountySpeechEnabled: false };
-  const prize = { kind: "prize", amount: 125, place: 2 };
+  const prize = { kind: "prize", playerName: "Alex", amount: 125, place: 2 };
   const bounty = { kind: "bounty", amount: 75, place: 3 };
   playPayoutAudio(null, settings, prize, (text) => spoken.push(text), assert.fail);
   playPayoutAudio(null, settings, bounty, (text) => spoken.push(text), assert.fail);
-  assert.deepEqual(spoken, ["Prize Won: $125.00 for 2nd place"]);
+  assert.deepEqual(spoken, ["Alex — Prize Won: $125.00 for 2nd place"]);
   playPayoutAudio(null, { ...settings, volume: 0 }, prize, (text) => spoken.push(text), assert.fail);
   assert.equal(spoken.length, 1);
 });

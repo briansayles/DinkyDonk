@@ -13,7 +13,7 @@ import { networkRequest } from "../network-viewer/networkRequest";
 import { getTournamentUrl } from "../network-viewer/viewerShare";
 import { TournamentPrintSheet } from "./TournamentPrint";
 import DirectorSummary from "../td/DirectorSummary";
-import SeatingChart, { generateSeatingChart } from "../td/SeatingChart";
+import SeatingChart, { getPersistedSeatingChart } from "../td/SeatingChart";
 
 export default function TournamentPrintPage() {
   const [tournament, setTournament] = useState(null);
@@ -47,8 +47,7 @@ export default function TournamentPrintPage() {
         if (isSummary && !Number.isFinite(time)) throw new Error("Could not determine the tournament snapshot time.");
         if (active) {
           if (isSeating) {
-            const remaining = Math.max(0, selected.buyins.length - selected.bustouts.length);
-            setSeating(generateSeatingChart(remaining, selected.maxPlayersPerTable));
+            setSeating(getPersistedSeatingChart(selected));
           }
           document.title = `${selected.name} - DinkyDonk`;
           setHostTime(time);

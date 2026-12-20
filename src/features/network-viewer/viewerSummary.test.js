@@ -186,14 +186,22 @@ test("director queues paid finishes and bounties without replaying paytable edit
     mysteryBountyPayouts: [10, 5], bustouts: [{ place: 4, payout: 0 }],
   };
   const next = { ...previous, bustouts: [
-    { place: 1, payout: 100 }, { place: 2, payout: 50 },
-    { place: 3, payout: 25 }, ...previous.bustouts,
+    { name: "Winner", place: 1, payout: 100 },
+    { name: "Runner-up", place: 2, payout: 50 },
+    { name: "Third", place: 3, payout: 25 },
+    ...previous.bustouts,
   ] };
   assert.deepEqual(getNewPayoutNotifications(previous, next).map(({ kind, place, amount }) =>
     [kind, place, amount]), [
     ["prize", 3, 25], ["bounty", 3, 5], ["prize", 2, 50],
     ["bounty", 2, 10], ["prize", 1, 100],
   ]);
+  assert.deepEqual(
+    getNewPayoutNotifications(previous, next)
+      .filter((notification) => notification.kind === "prize")
+      .map((notification) => notification.playerName),
+    ["Third", "Runner-up", "Winner"],
+  );
   assert.deepEqual(getNewPayoutNotifications(next, { ...next, bustouts: next.bustouts.map((item) =>
     ({ ...item, payout: 200 })) }), []);
   assert.deepEqual(getNewPayoutNotifications({ ...previous, bustouts: [] }, previous), []);

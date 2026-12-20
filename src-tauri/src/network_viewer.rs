@@ -58,6 +58,7 @@ struct ViewerMysteryBounty {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ViewerPrizePayout {
+    player_name: String,
     place: u32,
     timestamp: u64,
     amount: Option<f64>,
@@ -308,6 +309,7 @@ fn viewer_snapshot(
     let revealed_prize_payouts = tournament.bustouts.iter().rev().filter_map(|bustout| {
         let place = bustout.place.filter(|place| *place > 0)?;
         Some(ViewerPrizePayout {
+            player_name: bustout.name.clone(),
             place,
             timestamp: bustout.timestamp,
             amount: bustout.payout,
@@ -617,6 +619,7 @@ fn validate_director_update(update: &DirectorUpdate) -> Result<(), String> {
     let mut after = serde_json::to_value(&update.tournament).map_err(|e| e.to_string())?;
     for field in [
         "buyins",
+        "playerTracking",
         "rebuys",
         "addons",
         "bounties",
@@ -640,6 +643,55 @@ fn validate_director_update(update: &DirectorUpdate) -> Result<(), String> {
         return Err("Only tournament controls can be changed.".into());
     }
     let t = &update.tournament;
+    let valid_player_id = |id: &Option<String>| {
+        id.as_ref().is_some_and(|value| {
+            !value.is_empty() && value.len() <= 100 &&
+                value.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+        })
+    };
+    if t.buyins
+        .iter()
+        .chain(&t.rebuys)
+        .chain(&t.addons)
+        .chain(&t.bounties)
+        .any(|entry| !entry.name.trim().is_empty() && entry.name.trim() != entry.name)
+        || t.buyins
+            .iter()
+            .any(|entry| entry.name.len() > 100 || entry.table_number == Some(0) || entry.seat_number == Some(0))
+    {
+        return Err("Invalid player details.".into());
+    }
+    if t.player_tracking && t.buyins.iter().any(|entry| entry.name.trim().is_empty() || !valid_player_id(&entry.player_id)) {
+        return Err("Tracked players require a name and ID.".into());
+    }
+    let player_ids: Vec<_> = t
+        .buyins
+        .iter()
+        .filter_map(|entry| entry.player_id.as_deref())
+        .collect();
+    if player_ids
+        .iter()
+        .enumerate()
+        .any(|(index, id)| player_ids[..index].contains(id))
+    {
+        return Err("Player IDs must be unique.".into());
+    }
+    if t.player_tracking
+        && t.rebuys
+            .iter()
+            .chain(&t.addons)
+            .chain(&t.bounties)
+            .any(|entry| entry.player_id.as_deref().is_none_or(|id| !player_ids.contains(&id)))
+    {
+        return Err("Tracked entries must reference an entered player ID.".into());
+    }
+    if t.player_tracking
+        && t.bustouts
+            .iter()
+            .any(|entry| entry.player_id.as_deref().is_none_or(|id| !player_ids.contains(&id)))
+    {
+        return Err("Tracked bustouts must reference an entered player ID.".into());
+    }
     if [
         t.buyins.len(),
         t.rebuys.len(),
@@ -1717,9 +1769,9 @@ mod tests {
             {"place": 3, "timestamp": 124, "amount": 4.0}
         ]));
         assert_eq!(snapshot["revealedPrizePayouts"], serde_json::json!([
-            {"place": 4, "timestamp": 123, "amount": 0.0, "timerGeneration": 0},
-            {"place": 3, "timestamp": 124, "amount": 35.0, "timerGeneration": 0},
-            {"place": 1, "timestamp": 125, "amount": 175.5, "timerGeneration": 7}
+            {"playerName": "Trigger knockout", "place": 4, "timestamp": 123, "amount": 0.0, "timerGeneration": 0},
+            {"playerName": "Knocked out", "place": 3, "timestamp": 124, "amount": 35.0, "timerGeneration": 0},
+            {"playerName": "Winner", "place": 1, "timestamp": 125, "amount": 175.5, "timerGeneration": 7}
         ]));
     }
 
@@ -1793,6 +1845,50 @@ mod tests {
         assert_eq!(stored.tournaments[0].bustouts.len(), 1);
         assert_eq!(stored.tournaments[0].bustouts[0].timestamp, 1236);
         assert_eq!(stored.tournaments[0].bustouts[0].blind_level, Some(2));
+    }
+
+    #[test]
+    fn director_validates_named_player_tracking_records() {
+        let initial = fixture_data();
+        let expected = serde_json::to_value(&initial.tournaments[0]).unwrap();
+        let mut tracked = expected.clone();
+        tracked["playerTracking"] = true.into();
+        tracked["buyins"] = serde_json::json!([
+            {
+                "playerId": "player-alex-1",
+                "name": "Alex",
+                "timestamp": 1235,
+                "tableNumber": 1,
+                "seatNumber": 4
+            }
+        ]);
+        let update = DirectorUpdate {
+            expected: serde_json::from_value(expected.clone()).unwrap(),
+            tournament: serde_json::from_value(tracked).unwrap(),
+        };
+        assert!(validate_director_update(&update).is_ok());
+
+        let mut same_name = serde_json::to_value(&update.tournament).unwrap();
+        same_name["buyins"] = serde_json::json!([
+            {"playerId": "player-alex-1", "name": "Anonymous", "timestamp": 1},
+            {"playerId": "player-alex-2", "name": "Anonymous", "timestamp": 2}
+        ]);
+        let same_name_update = DirectorUpdate {
+            expected: update.expected,
+            tournament: serde_json::from_value(same_name).unwrap(),
+        };
+        assert!(validate_director_update(&same_name_update).is_ok());
+
+        let mut duplicate_id = serde_json::to_value(&same_name_update.tournament).unwrap();
+        duplicate_id["buyins"][1]["playerId"] = "player-alex-1".into();
+        let duplicate_id_update = DirectorUpdate {
+            expected: same_name_update.expected,
+            tournament: serde_json::from_value(duplicate_id).unwrap(),
+        };
+        assert_eq!(
+            validate_director_update(&duplicate_id_update).unwrap_err(),
+            "Player IDs must be unique."
+        );
     }
 
     #[test]
@@ -1973,8 +2069,12 @@ mod tests {
         data.tournaments[0]
             .buyins
             .push(crate::TournamentParticipant {
+                player_id: Some("private-player".to_string()),
                 name: "private participant".to_string(),
                 timestamp: 123,
+                table_number: None,
+                seat_number: None,
+                seat_locked: false,
             });
         let snapshot = viewer_snapshot(data, 13_000.0, None).unwrap();
         assert_eq!(snapshot.elapsed_ms, 5_000.0);
