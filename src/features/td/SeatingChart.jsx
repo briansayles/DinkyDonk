@@ -33,19 +33,36 @@ export function generateSeatingChart(playerCount, maxPlayersPerTable, random = M
   });
 }
 
+export function getPersistedSeatingChart(tournament) {
+  const busted = new Set((tournament.bustouts ?? []).map((player) => player.playerId));
+  const players = (tournament.buyins ?? []).filter((player) => {
+    if (busted.has(player.playerId)) return false;
+    if (player.tableNumber == null || player.seatNumber == null) {
+      throw new Error(`Assign a table and seat to "${player.name}" before printing.`);
+    }
+    return true;
+  });
+  const maxTable = Math.max(0, ...players.map((player) => player.tableNumber));
+  return Array.from({ length: maxTable }, (_, tableIndex) => {
+    const tableNumber = tableIndex + 1;
+    return players
+      .filter((player) => player.tableNumber === tableNumber)
+      .sort((first, second) => first.seatNumber - second.seatNumber);
+  });
+}
+
 export default function SeatingChart({ tournament, tables, logoRef, qrRef }) {
   return <PrintLayout logoRef={logoRef} qrRef={qrRef} tournamentName={tournament.name} subtitle="Random seating chart">
     <header>
-      <p>Player numbers identify remaining players for this chart only, not their original registrations.</p>
-      <p>If this chart is used for rebalancing tables during the tournament, player numbers must be reassigned accordingly.</p>
+      <p>This chart uses the current assigned table and seat numbers.</p>
     </header>
     <div className="print-seating-grid">
       {tables.map((seats, index) => <section className="print-seating-table" key={index}>
         <h2>Table {index + 1}</h2>
         <table>
-          <thead><tr><th>Seat</th><th>Player #</th></tr></thead>
-          <tbody>{seats.map((player, seat) => <tr key={seat}>
-            <td>{seat + 1}</td><td>{player}</td>
+          <thead><tr><th>Seat</th><th>Player</th></tr></thead>
+          <tbody>{seats.map((player, seatIndex) => <tr key={player.playerId ?? `${index}:${seatIndex}`}>
+            <td>{player.seatNumber ?? seatIndex + 1}</td><td>{player.name ?? player}</td>
           </tr>)}</tbody>
         </table>
       </section>)}

@@ -143,6 +143,7 @@ export function tournamentFromDraft(draft, editingId, existingTournament) {
   return {
     id: editingId ?? createTournamentId(),
     name: draft.name.trim(),
+    playerTracking: true,
     startingChipstack:
       draft.startingChipstack === "" ? null : Number(draft.startingChipstack),
     rebuysAllowed: draft.rebuysAllowed,

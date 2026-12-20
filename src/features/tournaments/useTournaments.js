@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { DEFAULT_MAX_PLAYERS_PER_TABLE, normalizeMaxPlayersPerTable, sortChips, sortLevels, updateBustoutPayouts } from "../../domain/tournament";
 import {
+  createPlayerId,
   getTournamentEndBustoutCount,
   getTournamentEndTimerState,
   MAX_PARTICIPANT_COUNT,
@@ -28,11 +29,48 @@ import {
 import { generateMysteryBountiesForUpdate, getNewPayoutNotifications } from "../network-viewer/viewerSummary";
 
 function normalizeTournaments(tournaments) {
-  return tournaments.map((tournament) => ({
-    ...tournament,
-    chips: sortChips(tournament.chips ?? []),
-    levels: sortLevels(tournament.levels),
-  }));
+  return tournaments.map((tournament) => {
+    const playerNumbers = (tournament.buyins ?? [])
+      .map((entry) => /^Player (\d+)$/i.exec(entry.name?.trim() ?? ""))
+      .filter(Boolean)
+      .map((match) => Number(match[1]));
+    let nextPlayerNumber = playerNumbers.length ? Math.max(...playerNumbers) + 1 : 1;
+    const buyins = (tournament.buyins ?? []).map((entry) => {
+      const name = entry.name?.trim();
+      return {
+        ...entry,
+        playerId: entry.playerId ?? createPlayerId(),
+        name: name && name !== "Unnamed" ? name : `Player ${nextPlayerNumber++}`,
+      };
+    });
+    const playerIdsByName = new Map();
+    for (const entry of buyins) {
+      const key = entry.name?.trim().toLocaleLowerCase();
+      if (key && !playerIdsByName.has(key)) playerIdsByName.set(key, entry.playerId);
+    }
+    const ensurePlayerId = (entry, index) => {
+      const matchingName = playerIdsByName.get(entry.name?.trim().toLocaleLowerCase());
+      const fallback = buyins.length ? buyins[index % buyins.length] : null;
+      return {
+        ...entry,
+        playerId: entry.playerId ?? matchingName ?? fallback?.playerId ?? createPlayerId(),
+        name: matchingName
+          ? entry.name
+          : fallback?.name ?? entry.name ?? "Unnamed",
+      };
+    };
+    return {
+      ...tournament,
+      playerTracking: true,
+      buyins,
+      rebuys: (tournament.rebuys ?? []).map(ensurePlayerId),
+      addons: (tournament.addons ?? []).map(ensurePlayerId),
+      bounties: (tournament.bounties ?? []).map(ensurePlayerId),
+      bustouts: (tournament.bustouts ?? []).map(ensurePlayerId),
+      chips: sortChips(tournament.chips ?? []),
+      levels: sortLevels(tournament.levels),
+    };
+  });
 }
 
 function getBustoutUpdates(tournament, count, timestamp = Date.now()) {
@@ -757,6 +795,30 @@ export function useTournaments({ invokeCommand = invoke, now = Date.now, reconci
     }
   }
 
+  async function updateTournamentControls(activeTournament, fields) {
+    if (!activeTournament || savingRef.current) return false;
+    if (!(await flushTournamentFieldUpdates())) return false;
+    const current = latestTournamentsRef.current.find(
+      (tournament) => tournament.id === activeTournament.id,
+    );
+    if (!current || JSON.stringify(current) !== JSON.stringify(activeTournament)) {
+      setStorageError("The tournament changed while player tracking was being edited. Reload the latest data and try again.");
+      return false;
+    }
+    const next = latestTournamentsRef.current.map((tournament) =>
+      tournament.id === activeTournament.id
+        ? updateBustoutPayouts({ ...tournament, ...fields })
+        : tournament,
+    );
+    return persistTournamentData(
+      next,
+      activeTournament.id,
+      latestTournamentsRef.current,
+      activeTournament.id,
+      true,
+    );
+  }
+
   async function resetBustoutCount(activeTournament) {
     if (!activeTournament || saving) {
       return;
@@ -882,6 +944,7 @@ export function useTournaments({ invokeCommand = invoke, now = Date.now, reconci
     updatePayoutPlaces,
     flushTournamentFieldUpdates,
     updateTournamentField,
+    updateTournamentControls,
     updateTournamentTimer,
   };
 }

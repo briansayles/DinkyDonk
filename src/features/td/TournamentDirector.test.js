@@ -126,7 +126,7 @@ test("director summary leaves unnamed bustout names blank", async () => {
     const html = renderToStaticMarkup(createElement(DirectorSummary, { tournament, hostTime: 0 }));
     assert.match(html, /<table class="print-layout" role="presentation"><thead><tr><td><div class="print-repeating-header">/);
     assert.match(html, /class="print-heading">[\s\S]*?<\/div><h1>Test<\/h1><p>Tournament summary · /);
-    assert.match(html, /src="\/qr-code\.png" alt="Buy Me a Coffee QR code"/);
+    assert.match(html, /src="\/qr-buymecoffee\.png" alt="Buy Me a Coffee QR code"/);
     assert.match(html, /DinkyDonk is Free and Open Source Software/);
     for (const place of [1, 2, 3]) {
       assert.ok(html.includes(`<td>${place}</td><td></td>`));
@@ -143,7 +143,7 @@ test("seating chart randomly assigns all remaining players to balanced tables", 
     appType: "custom", logLevel: "silent",
   });
   try {
-    const { default: SeatingChart, generateSeatingChart } = await server.ssrLoadModule("/src/features/td/SeatingChart.jsx");
+    const { default: SeatingChart, generateSeatingChart, getPersistedSeatingChart } = await server.ssrLoadModule("/src/features/td/SeatingChart.jsx");
     const tables = generateSeatingChart(20, 9, () => 0);
     assert.deepEqual(tables.map((table) => table.length), [7, 7, 6]);
     assert.deepEqual(tables.flat().slice().sort((a, b) => a - b), Array.from({ length: 20 }, (_, i) => i + 1));
@@ -156,11 +156,22 @@ test("seating chart randomly assigns all remaining players to balanced tables", 
     assert.match(html, /<table class="print-layout" role="presentation"><thead><tr><td><div class="print-repeating-header">/);
     assert.match(html, /class="print-heading">[\s\S]*?<\/div><h1>Test<\/h1><p>Random seating chart<\/p>/);
     assert.match(html, /Random seating chart/);
-    assert.match(html, /for this chart only/);
+    const persisted = getPersistedSeatingChart({
+      buyins: [
+        { playerId: "a", name: "A", tableNumber: 2, seatNumber: 1 },
+        { playerId: "b", name: "B", tableNumber: 1, seatNumber: 1 },
+      ],
+      bustouts: [],
+    });
+    assert.deepEqual(persisted.map((table) => table.map((player) => player.name)), [["B"], ["A"]]);
+    assert.throws(() => getPersistedSeatingChart({
+      buyins: [{ playerId: "a", name: "A" }], bustouts: [],
+    }), /Assign a table and seat/);
+    assert.match(html, /current assigned table and seat numbers/);
     assert.match(html, /<h2>Table 1<\/h2>/);
     assert.match(html, /<h2>Table 3<\/h2>/);
-    assert.match(html, /<th>Player #<\/th>/);
-    assert.match(html, /src="\/qr-code\.png" alt="Buy Me a Coffee QR code"/);
+    assert.match(html, /<th>Player<\/th>/);
+    assert.match(html, /src="\/qr-buymecoffee\.png" alt="Buy Me a Coffee QR code"/);
     assert.match(html, /<td>1<\/td><td>\d+<\/td>/);
   } finally {
     await server.close();
@@ -191,7 +202,7 @@ test("director displays a mobile QR link for its tournament", async () => {
     const html = renderToStaticMarkup(createElement(TournamentDirector));
     assert.match(html, /<a class="td-home-button" href="\/app\?edit=one%2Ftwo" aria-label="Edit tournament" title="Edit tournament"><svg[^>]*aria-hidden="true"/);
     assert.match(html, /href="http:\/\/192\.168\.10\.25:60884\/tournament\/one%2Ftwo\/td"/);
-    assert.match(html, /class="td-brand-icon" src="\/dinkydonk_logo_transparent_edges\.png" alt="DinkyDonk logo"/);
+    assert.match(html, /class="td-brand-icon" src="\/logo\.png" alt="DinkyDonk logo"/);
     assert.match(html, /<svg[^>]*aria-hidden="true"/);
     assert.match(html, />Open on Mobile</);
 

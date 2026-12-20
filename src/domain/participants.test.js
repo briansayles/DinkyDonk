@@ -33,11 +33,14 @@ test("valid count drafts update previews without accepting incomplete or invalid
 test("increasing counts retains existing records and timestamps new records", () => {
   const existing = [{ name: "Player", timestamp: 123 }];
   const result = resizeParticipants(existing, 3, 456);
-  assert.deepEqual(result, [
+  assert.deepEqual(result.map(({ playerId, ...record }) => record), [
     existing[0],
     { name: "Unnamed", timestamp: 456 },
     { name: "Unnamed", timestamp: 456 },
   ]);
+  assert.ok(result[1].playerId);
+  assert.ok(result[2].playerId);
+  assert.notEqual(result[1].playerId, result[2].playerId);
   assert.equal(existing.length, 1);
 });
 
@@ -71,7 +74,7 @@ const tournament = {
 
 test("bustouts capture current level, playing time and sequential places", () => {
   const bustouts = resizeBustouts(tournament, 2, 6_500);
-  assert.deepEqual(bustouts, [4, 5].map((place) => ({
+  assert.deepEqual(bustouts.map(({ playerId, ...bustout }) => bustout), [4, 5].map((place) => ({
     name: "Unnamed",
     timestamp: 6_500,
     blinds: { smallBlind: 20, bigBlind: 40, ante: 4 },
@@ -81,6 +84,7 @@ test("bustouts capture current level, playing time and sequential places", () =>
     timerGeneration: 0,
     pointsEarned: null,
   })));
+  assert.ok(bustouts.every((bustout) => bustout.playerId));
   assert.equal(resizeBustouts({ ...tournament, timerGeneration: 7 }, 1, 6_500)[0].timerGeneration, 7);
   const extended = resizeBustouts({ ...tournament, bustouts }, 3, 10_000);
   assert.deepEqual(extended.slice(1), bustouts);

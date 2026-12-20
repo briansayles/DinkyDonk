@@ -117,8 +117,16 @@ struct TournamentChip {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct TournamentParticipant {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    player_id: Option<String>,
     name: String,
     timestamp: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    table_number: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    seat_number: Option<u32>,
+    #[serde(default)]
+    seat_locked: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -132,6 +140,8 @@ struct BustoutBlinds {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct TournamentBustout {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    player_id: Option<String>,
     name: String,
     timestamp: u64,
     #[serde(default)]
@@ -155,6 +165,8 @@ struct TournamentBustout {
 struct Tournament {
     id: String,
     name: String,
+    #[serde(default)]
+    player_tracking: bool,
     #[serde(default)]
     starting_chipstack: Option<f64>,
     #[serde(default)]
@@ -378,6 +390,7 @@ fn default_tournament_structure() -> Tournament {
     Tournament {
         id: DEFAULT_TOURNAMENT_ID.to_string(),
         name: "DinkyDonk Default Tournament".to_string(),
+        player_tracking: false,
         starting_chipstack: Some(500.0),
         rebuys_allowed: false,
         addons_allowed: false,
