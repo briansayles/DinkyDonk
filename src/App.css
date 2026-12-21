@@ -1066,19 +1066,26 @@
 }
 
 .timer-payout-table th:first-child {
-  width: 65%;
+  width: 3.5rem;
+  white-space: nowrap;
 }
 
-.timer-payout-table th:nth-child(2),
-.timer-payout-table td:nth-child(2) {
-  width: 35%;
+.timer-payout-table th:nth-child(3),
+.timer-payout-table td:nth-child(3) {
+  width: 6rem;
+  white-space: nowrap;
+  text-align: right;
 }
 
-.timer-payout-table thead th:nth-child(2),
+.timer-payout-table thead th:nth-child(3),
 .timer-payout-table td,
 .timer-payout-table tfoot td {
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+.timer-payout-table .timer-payout-player {
+  text-align: left;
 }
 
 .timer-payout-table tfoot th {
