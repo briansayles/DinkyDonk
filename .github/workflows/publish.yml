@@ -63,7 +63,6 @@ jobs:
           args: ${{ matrix.args }}
 
   publish-android:
-    needs: publish-tauri
     permissions:
       contents: write
     runs-on: ubuntu-22.04
@@ -154,4 +153,14 @@ jobs:
           AAB="$(find src-tauri/gen/android/app/build/outputs/bundle -name '*-release*.aab' -print -quit)"
           test -n "$APK"
           test -n "$AAB"
+          for attempt in $(seq 1 120); do
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              break
+            fi
+            if [[ "$attempt" -eq 120 ]]; then
+              echo "Release $TAG was not created by the desktop builds in time."
+              exit 1
+            fi
+            sleep 15
+          done
           gh release upload "$TAG" "$APK" "$AAB" --clobber
