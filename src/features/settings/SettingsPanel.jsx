@@ -236,17 +236,6 @@ export default function SettingsPanel({
 }) {
   const [pendingCustom, setPendingCustom] = useState({ level: false, warning: false });
   const [uploading, setUploading] = useState({ level: false, warning: false });
-  const [speechVoices, setSpeechVoices] = useState([]);
-
-  useEffect(() => {
-    const synthesis = globalThis.window?.speechSynthesis;
-    if (!synthesis) return;
-    const refreshVoices = () => setSpeechVoices(synthesis.getVoices());
-    refreshVoices();
-    synthesis.addEventListener("voiceschanged", refreshVoices);
-    return () => synthesis.removeEventListener("voiceschanged", refreshVoices);
-  }, []);
-
   function selectSound(event, kind, soundField, audioField) {
     const sound = event.target.value;
     const needsFile = sound === "custom" && !timerSettings[audioField];
@@ -281,47 +270,6 @@ export default function SettingsPanel({
       />
       <section className="settings-audio-controls" aria-labelledby="settings-audio-heading">
         <h2 id="settings-audio-heading">Audio settings</h2>
-        <div className="settings-audio-speed">
-          <label className="form-field settings-announcement-voice">
-            <span>Announcement Voice</span>
-            <select
-              value={timerSettings.announcementVoice ?? ""}
-              onChange={(event) => setTimerSettings((current) => ({
-                ...current, announcementVoice: event.target.value,
-              }))}
-              aria-label="Announcement voice"
-              title="Available voices are supplied by this device's browser and operating system."
-            >
-              <option value="">Browser default</option>
-              {timerSettings.announcementVoice &&
-                !speechVoices.some((voice) => voice.voiceURI === timerSettings.announcementVoice) &&
-                <option value={timerSettings.announcementVoice}>Unavailable on this device</option>}
-              {speechVoices.map((voice) => (
-                <option key={voice.voiceURI} value={voice.voiceURI}>
-                  {voice.name} ({voice.lang}){voice.default ? " — Default" : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="settings-volume-control">
-            <span>Announcement Speed</span>
-            <input
-              type="range"
-              min="0.5"
-              max="2"
-              step="0.05"
-              value={timerSettings.announcementSpeed}
-              onChange={(event) =>
-                setTimerSettings((current) => ({
-                  ...current,
-                  announcementSpeed: Number(event.target.value),
-                }))
-              }
-              aria-label="Announcement speed"
-            />
-            <output>{timerSettings.announcementSpeed.toFixed(2)}×</output>
-          </label>
-        </div>
         <div className="settings-audio-events">
           <div className="settings-audio-event-header" aria-hidden="true">
             <span>Event</span>

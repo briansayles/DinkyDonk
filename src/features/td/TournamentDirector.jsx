@@ -192,6 +192,16 @@ function MovePositionSpinner({ label, value, max, values, disabled, onChange }) 
   </span>;
 }
 
+function formatOrdinal(value) {
+  const number = Number(value);
+  if (!Number.isInteger(number) || number < 1) return "";
+  const lastTwoDigits = number % 100;
+  const suffix = lastTwoDigits >= 11 && lastTwoDigits <= 13
+    ? "th"
+    : ({ 1: "st", 2: "nd", 3: "rd" }[number % 10] ?? "th");
+  return `${number}${suffix}`;
+}
+
 export default function TournamentDirector() {
   const tournamentId = getRequestedTournamentId(window.location);
   const directorApi = getTournamentUrl("/api/td", tournamentId);
@@ -213,6 +223,11 @@ export default function TournamentDirector() {
   const breakTableDialogRef = useRef(null);
   const [breakTableResults, setBreakTableResults] = useState(null);
   const breakTableResultsDialogRef = useRef(null);
+  const [suggestedMovePlayerId, setSuggestedMovePlayerId] = useState("");
+  const [suggestedMoveTableNumber, setSuggestedMoveTableNumber] = useState("");
+  const [suggestedMoveSeatNumber, setSuggestedMoveSeatNumber] = useState("");
+  const [resumeTimerPromptOpen, setResumeTimerPromptOpen] = useState(false);
+  const resumeTimerDialogRef = useRef(null);
   const newPlayerInputRef = useRef(null);
   const [printError, setPrintError] = useState("");
   const invokeCommand = useCallback(async (command, args) => {
@@ -253,13 +268,6 @@ export default function TournamentDirector() {
   }, [directorApi]);
 
   useEffect(() => {
-    const dialog = tableImbalanceDialogRef.current;
-    if (!dialog) return;
-    if (tableImbalance && !dialog.open) dialog.showModal();
-    if (!tableImbalance && dialog.open) dialog.close();
-  }, [tableImbalance]);
-
-  useEffect(() => {
     const dialog = movePlayerDialogRef.current;
     if (!dialog) return;
     if (movePlayer && !dialog.open) dialog.showModal();
@@ -279,8 +287,21 @@ export default function TournamentDirector() {
     if (breakTableResults && !dialog.open) dialog.showModal();
     if (!breakTableResults && dialog.open) dialog.close();
   }, [breakTableResults]);
+  useEffect(() => {
+    const dialog = resumeTimerDialogRef.current;
+    if (!dialog) return;
+    if (resumeTimerPromptOpen && !dialog.open) dialog.showModal();
+    if (!resumeTimerPromptOpen && dialog.open) dialog.close();
+  }, [resumeTimerPromptOpen]);
   const hostNow = useCallback(() => Date.now() + offset.current, []);
   const controls = useTournaments({ invokeCommand, now: hostNow, reconcilePayouts: false, generateMysteryBounties: true });
+  useEffect(() => {
+    const dialog = tableImbalanceDialogRef.current;
+    if (!dialog) return;
+    const payoutPending = controls.payoutNotifications.length > 0;
+    if (tableImbalance && !payoutPending && !dialog.open) dialog.showModal();
+    if ((!tableImbalance || payoutPending) && dialog.open) dialog.close();
+  }, [tableImbalance, controls.payoutNotifications.length]);
   const tournament = controls.activeTournament;
   const directorUrl = getDirectorShareUrl(window.location, tournamentId ?? tournament?.id);
   const timer = useTimer({
@@ -384,6 +405,9 @@ export default function TournamentDirector() {
     ? activeTableNumbers
     : Array.from({ length: activeTableCount }, (_, index) => index + 1);
   const tableCount = summary?.tableCount ?? 0;
+  const payoutPlayerNames = new Map((tournament?.bustouts ?? [])
+    .filter((bustout) => Number.isInteger(bustout.place) && bustout.name)
+    .map((bustout) => [bustout.place, bustout.name === "Unnamed" ? "" : bustout.name]));
   const currentBlindLevel = timer.currentLevel && !timer.currentLevel.level.isBreak
     ? tournament.levels.slice(0, timer.currentLevel.index + 1)
       .filter((level) => !level.isBreak).length
@@ -489,7 +513,7 @@ export default function TournamentDirector() {
     });
   }
 
-  async function generateRandomPlayerSeating() {
+  async function saveRandomPlayerSeating() {
     try {
       const seated = generateTrackedPlayerSeating(
         trackingRows,
@@ -505,11 +529,17 @@ export default function TournamentDirector() {
           seatNumber: seat.seatNumber,
         };
       });
-      await controls.updateTournamentControls(tournament, { buyins });
-      setPlayerError("");
+      const saved = await controls.updateTournamentControls(tournament, { buyins });
+      if (saved) setPlayerError("");
+      return saved ? seated : null;
     } catch (error) {
       setPlayerError(error instanceof Error ? error.message : String(error));
+      return null;
     }
+  }
+
+  async function generateRandomPlayerSeating() {
+    await saveRandomPlayerSeating();
   }
 
   async function clearPlayerSeating() {
@@ -534,12 +564,11 @@ export default function TournamentDirector() {
     setBreakTableOpen(true);
   }
 
-  async function breakTable(event) {
-    event.preventDefault();
+  async function applyTableBreak(tableNumber) {
     try {
       const reassigned = breakTrackedPlayerTable(
         trackingRows,
-        breakTableNumber,
+        tableNumber,
         maxPerTable,
       );
       const reassignedById = new Map(
@@ -556,13 +585,13 @@ export default function TournamentDirector() {
         };
       });
       if (await controls.updateTournamentControls(tournament, { buyins })) {
-        setBreakTableResults(reassigned
+        const movedPlayers = reassigned
           .filter((player) =>
-            Number(player.tableNumber) !== Number(breakTableNumber)
+            Number(player.tableNumber) !== Number(tableNumber)
           )
           .filter((player) => trackingRows.some((original) =>
             original.playerId === player.playerId &&
-            Number(original.tableNumber) === Number(breakTableNumber)
+            Number(original.tableNumber) === Number(tableNumber)
           ))
           .sort((first, second) =>
             Number(first.tableNumber) - Number(second.tableNumber) ||
@@ -573,13 +602,24 @@ export default function TournamentDirector() {
             name,
             tableNumber,
             seatNumber,
-          })));
+          }));
+        setBreakTableResults({
+          title: `Table ${tableNumber} broken`,
+          players: movedPlayers,
+        });
         setBreakTableOpen(false);
         setBreakTableError("");
+        return true;
       }
     } catch (error) {
       setBreakTableError(error instanceof Error ? error.message : String(error));
     }
+    return false;
+  }
+
+  async function breakTable(event) {
+    event.preventDefault();
+    await applyTableBreak(breakTableNumber);
   }
 
   async function toggleTrackedBustout(player) {
@@ -591,10 +631,35 @@ export default function TournamentDirector() {
         entry.playerId !== player.playerId
       );
     } else {
-      bustouts = resizeBustouts(tournament, tournament.bustouts.length + 1, hostNow());
-      bustouts[0] = { ...bustouts[0], playerId: player.playerId, name: player.name };
+      const remainingPlayers = trackingRows.filter((item) => !item.bustout);
+      const completesTournament = remainingPlayers.length === 2;
+      const winner = completesTournament
+        ? remainingPlayers.find((item) => item.playerId !== player.playerId)
+        : null;
+      bustouts = resizeBustouts(
+        tournament,
+        tournament.bustouts.length + (completesTournament ? 2 : 1),
+        hostNow(),
+      );
+      if (completesTournament) {
+        bustouts = bustouts.map((bustout) =>
+          bustout.place === 2
+            ? { ...bustout, playerId: player.playerId, name: player.name }
+            : bustout.place === 1
+              ? { ...bustout, playerId: winner.playerId, name: winner.name }
+              : bustout
+        );
+      } else {
+        bustouts[0] = {
+          ...bustouts[0],
+          playerId: player.playerId,
+          name: player.name,
+        };
+      }
       buyins = tournament.buyins.map((entry) =>
-        entry.playerId === player.playerId ? { ...entry, seatLocked: false } : entry
+        entry.playerId === player.playerId || entry.playerId === winner?.playerId
+          ? { ...entry, seatLocked: false }
+          : entry
       );
       Object.assign(timerState, getTournamentEndTimerState(
         tournament,
@@ -611,9 +676,45 @@ export default function TournamentDirector() {
       const nextTournament = { ...tournament, buyins, bustouts };
       const imbalance = getTableImbalance(nextTournament, player.tableNumber);
       const breakInfo = getTableBreakInfo(nextTournament, maxPerTable);
-      setTableImbalance(imbalance || breakInfo.canBreak
-        ? { ...(imbalance ?? {}), breakInfo }
-        : null);
+      if (breakInfo.canBreak) {
+        setBreakTableNumber(String(
+          breakInfo.candidateTableNumbers[0] ?? breakInfo.tables[0]?.tableNumber ?? "",
+        ));
+        setTableImbalance({
+          breakInfo,
+          action: breakInfo.tables.length === 2 ? "final-table" : "break-table",
+        });
+      } else if (imbalance?.suggestedFromTableNumber != null) {
+        const activePlayers = getTrackedPlayerRows(nextTournament)
+          .filter((item) => !item.bustout);
+        const sourcePlayers = activePlayers
+          .filter((item) =>
+            Number(item.tableNumber) === imbalance.suggestedFromTableNumber
+          );
+        setSuggestedMoveTableNumber(String(imbalance.suggestedFromTableNumber));
+        setSuggestedMovePlayerId(sourcePlayers[0]?.playerId ?? "");
+        const occupiedSeats = new Set(getTrackedPlayerRows(nextTournament)
+          .filter((item) =>
+            !item.bustout &&
+            Number(item.tableNumber) === imbalance.targetTableNumber &&
+            item.seatNumber != null
+          )
+          .map((item) => Number(item.seatNumber)));
+        const vacantSeats = Array.from(
+          { length: maxPerTable },
+          (_, index) => index + 1,
+        ).filter((seatNumber) => !occupiedSeats.has(seatNumber));
+        setSuggestedMoveSeatNumber(String(vacantSeats[0] ?? ""));
+        setTableImbalance({
+          ...imbalance,
+          action: "move-player",
+          activePlayers,
+          sourcePlayers,
+          vacantSeats,
+        });
+      } else {
+        setTableImbalance(null);
+      }
     }
   }
 
@@ -703,6 +804,29 @@ export default function TournamentDirector() {
 
   return <main className="td-page">
     <dialog
+      ref={resumeTimerDialogRef}
+      className="td-resume-timer-dialog"
+      aria-labelledby="td-resume-timer-heading"
+      onCancel={(event) => {
+        event.preventDefault();
+        setResumeTimerPromptOpen(false);
+      }}
+    >
+      <h2 id="td-resume-timer-heading">Resume the timer?</h2>
+      <p>The timer is still paused after the seating change.</p>
+      <div className="td-break-table-results-actions">
+        <button type="button" onClick={() => setResumeTimerPromptOpen(false)}>Keep paused</button>
+        <button
+          type="button"
+          disabled={controls.saving}
+          onClick={() => {
+            timer.toggleTimer();
+            setResumeTimerPromptOpen(false);
+          }}
+        >Resume timer</button>
+      </div>
+    </dialog>
+    <dialog
       ref={breakTableResultsDialogRef}
       className="td-break-table-results-dialog"
       aria-labelledby="td-break-table-results-heading"
@@ -712,18 +836,33 @@ export default function TournamentDirector() {
       }}
     >
       {breakTableResults && <>
-        <h2 id="td-break-table-results-heading">Table broken</h2>
+        <h2 id="td-break-table-results-heading">{breakTableResults.title}</h2>
         <p>New player assignments:</p>
-        <ul>
-          {breakTableResults.map((player) => <li key={player.playerId}>
-            <strong>{player.name}</strong> — Table {player.tableNumber}, Seat {player.seatNumber}
-          </li>)}
-        </ul>
-        <button
-          type="button"
-          onClick={() => setBreakTableResults(null)}
-          autoFocus
-        >OK</button>
+        <table className="td-break-table-results-table">
+          <thead><tr><th>Player</th><th>Table</th><th>Seat</th></tr></thead>
+          <tbody>
+            {breakTableResults.players.map((player) => <tr key={player.playerId}>
+              <td>{player.name}</td>
+              <td>{player.tableNumber}</td>
+              <td>{player.seatNumber}</td>
+            </tr>)}
+          </tbody>
+        </table>
+        <div className="td-break-table-results-actions">
+          <button
+            type="button"
+            disabled={controls.saving}
+            onClick={timer.toggleTimer}
+          >{tournament?.timerIsRunning ? "Pause timer" : "Resume timer"}</button>
+          <button
+            type="button"
+            onClick={() => {
+              setBreakTableResults(null);
+              if (!tournament?.timerIsRunning) setResumeTimerPromptOpen(true);
+            }}
+            autoFocus
+          >OK</button>
+        </div>
       </>}
     </dialog>
     <dialog
@@ -845,31 +984,156 @@ export default function TournamentDirector() {
     >
       {tableImbalance && <>
         <h2 id="td-table-imbalance-heading">
-          {tableImbalance.tables ? "Table imbalance" : "Table break available"}
+          {tableImbalance.action === "final-table"
+            ? "Seat the final table"
+            : tableImbalance.action === "break-table"
+              ? "Break a table"
+              : "Rebalance players"}
         </h2>
-        {tableImbalance.tables && <>
+        {tableImbalance.action === "final-table" && <>
+          <p>All remaining players fit at one table.</p>
+          <p>Assign every final-table seat randomly.</p>
+        </>}
+        {tableImbalance.action === "break-table" && <>
+          <p>A table can now be broken down.</p>
           <p>
-            The remaining seated players are unevenly distributed. Review the seating assignments.
+            Suggested: Table {tableImbalance.breakInfo.candidateTableNumbers[0]} has the
+            fewest players.
           </p>
+          <label className="td-imbalance-break-select">
+            Table to break
+            <select
+              value={breakTableNumber}
+              onChange={(event) => setBreakTableNumber(event.target.value)}
+            >
+              {tableImbalance.breakInfo.tables.map((table) =>
+                <option key={table.tableNumber} value={table.tableNumber}>
+                  Table {table.tableNumber} ({table.count} players)
+                </option>
+              )}
+            </select>
+          </label>
+        </>}
+        {tableImbalance.action === "move-player" && <>
+          <p>Tables are unbalanced.</p>
+          <p>Suggestion: move a player between tables.</p>
+          <p>From Table {tableImbalance.suggestedFromTableNumber} to Table {tableImbalance.targetTableNumber}.</p>
           <p>
-            {tableImbalance.tables.map((table) =>
-              `Table ${table.tableNumber}: ${table.count}`
-            ).join(" · ")}
+            Select the player in the next big-blind position, as directed by the 2026
+            Tournament Directors Association rules.
+          </p>
+          <label className="td-imbalance-break-select">
+            Donor table
+            <select
+              value={suggestedMoveTableNumber}
+              onChange={(event) => {
+                const tableNumber = event.target.value;
+                const sourcePlayers = tableImbalance.activePlayers.filter((player) =>
+                  Number(player.tableNumber) === Number(tableNumber)
+                );
+                setSuggestedMoveTableNumber(tableNumber);
+                setSuggestedMovePlayerId(sourcePlayers[0]?.playerId ?? "");
+                setTableImbalance((current) => current
+                  ? { ...current, sourcePlayers }
+                  : current);
+              }}
+            >
+              {[...new Set(tableImbalance.activePlayers
+                .map((player) => Number(player.tableNumber))
+                .filter(Number.isInteger)
+              )].sort((first, second) => first - second).map((tableNumber) =>
+                <option key={tableNumber} value={tableNumber}>
+                  Table {tableNumber} ({tableImbalance.activePlayers.filter((player) =>
+                    Number(player.tableNumber) === tableNumber
+                  ).length} players)
+                </option>
+              )}
+            </select>
+          </label>
+          <label className="td-imbalance-break-select">
+            Player to move
+            <select
+              value={suggestedMovePlayerId}
+              onChange={(event) => setSuggestedMovePlayerId(event.target.value)}
+            >
+              {tableImbalance.sourcePlayers.map((player) =>
+                <option key={player.playerId} value={player.playerId}>{player.name}</option>
+              )}
+            </select>
+          </label>
+          <p>
+            Move that player to the worst available position at the destination table,
+            excluding the small blind.
           </p>
         </>}
-        {tableImbalance.suggestedFromTableNumber != null && <p>
-          Suggested move: move one player from Table {tableImbalance.suggestedFromTableNumber} to
-          Table {tableImbalance.targetTableNumber}.
-        </p>}
-        {tableImbalance.breakInfo?.canBreak && <p>
-          {tableImbalance.breakInfo.tables.length === 2
-            ? "All remaining players fit at one final table. Use Generate random seating to assign every final-table seat randomly."
-            : <>A table can be broken down. Fewest-player candidate: {" "}
-              {tableImbalance.breakInfo.candidateTableNumbers
-                .map((number) => `Table ${number}`)
-                .join(", ")}.</>}
-        </p>}
-        <button type="button" onClick={() => setTableImbalance(null)} autoFocus>OK</button>
+        {tableImbalance.action === "move-player" && <label className="td-imbalance-break-select">
+          Destination seat
+          <select
+            value={suggestedMoveSeatNumber}
+            onChange={(event) => setSuggestedMoveSeatNumber(event.target.value)}
+          >
+            {tableImbalance.vacantSeats.map((seatNumber) =>
+              <option key={seatNumber} value={seatNumber}>
+                Seat {seatNumber}
+              </option>
+            )}
+          </select>
+        </label>}
+        <div className="td-table-imbalance-actions">
+          <button
+            type="button"
+            disabled={controls.saving}
+            onClick={timer.toggleTimer}
+          >{tournament?.timerIsRunning ? "Pause timer" : "Resume timer"}</button>
+          <button type="button" onClick={() => setTableImbalance(null)}>Dismiss</button>
+          <button
+            type="button"
+            disabled={controls.saving}
+            onClick={async () => {
+              if (tableImbalance.action === "final-table") {
+                const seated = await saveRandomPlayerSeating();
+                if (!seated) return;
+                setBreakTableResults({
+                  title: "Final table seated",
+                  players: seated
+                    .sort((first, second) =>
+                      first.tableNumber - second.tableNumber ||
+                      first.seatNumber - second.seatNumber
+                    )
+                    .map(({ playerId, name, tableNumber, seatNumber }) => ({
+                      playerId, name, tableNumber, seatNumber,
+                    })),
+                });
+              } else if (tableImbalance.action === "break-table") {
+                if (!await applyTableBreak(breakTableNumber)) return;
+              } else {
+                const player = tableImbalance.sourcePlayers.find((item) =>
+                  item.playerId === suggestedMovePlayerId
+                );
+                if (!player || !await updateTrackedPlayer(player, {
+                  tableNumber: tableImbalance.targetTableNumber,
+                  seatNumber: Number(suggestedMoveSeatNumber),
+                })) return;
+                setBreakTableResults({
+                  title: "Player moved",
+                  players: [{
+                    playerId: player.playerId,
+                    name: player.name,
+                    tableNumber: tableImbalance.targetTableNumber,
+                    seatNumber: Number(suggestedMoveSeatNumber),
+                  }],
+                });
+              }
+              setTableImbalance(null);
+            }}
+          >
+            {tableImbalance.action === "final-table"
+              ? "Seat final table"
+              : tableImbalance.action === "break-table"
+                ? "Break table"
+                : "OK"}
+          </button>
+        </div>
       </>}
     </dialog>
     <MysteryBountyDialog notifications={controls.payoutNotifications}
@@ -994,17 +1258,17 @@ export default function TournamentDirector() {
             <table className="td-player-table">
               <thead><tr>
                 <th>Player Name</th>
+                <th>Bustout</th>
                 <th>Buy-in</th>
                 {trackedEntryTypes.map((type) =>
                   <th className="td-player-entry-column" key={type.key}>{type.label}</th>
                 )}
                 <th className="td-player-position-column">Seat</th>
+                <th className="td-player-move-column">Move</th>
                 <th className="td-player-lock-column">Lock</th>
                 <th className="td-number">Chips</th>
                 <th className="td-number td-player-prize-pool-column">Prize pool</th>
                 <th className="td-number td-player-bounty-pool-column">Bounty pool</th>
-                <th>Bustout</th>
-                <th className="td-player-move-column">Move</th>
                 <th className="td-player-remove-column" aria-label="Remove player"></th>
               </tr></thead>
               <tbody>
@@ -1082,6 +1346,12 @@ export default function TournamentDirector() {
                       disabled={controls.saving}
                       onCommit={(name) => updateTrackedPlayer(player, { name })}
                     /></td>
+                    <td><button
+                      type="button"
+                      className="td-player-bustout"
+                      disabled={controls.saving}
+                      onClick={() => toggleTrackedBustout(player)}
+                    >{player.bustout ? "Restore" : "Bust"}</button></td>
                     <td className="td-number">1</td>
                     {trackedEntryTypes.map((type) => <td className="td-number td-player-entry-column" key={type.key}>
                       {type.mandatory ? 1 : <input
@@ -1099,6 +1369,17 @@ export default function TournamentDirector() {
                     <td className="td-player-seat-cell td-player-position-value">
                       {player.bustout ? null : player.seatNumber ?? "—"}
                     </td>
+                    <td className="td-player-finish-place">{player.bustout
+                      ? formatOrdinal(player.bustout.place)
+                      : <button
+                      type="button"
+                      className="td-player-move"
+                      disabled={controls.saving}
+                      onClick={() => {
+                        setPlayerError("");
+                        openMovePlayerDialog(player);
+                      }}
+                    >Move</button>}</td>
                     <td className="td-player-lock-cell">{player.bustout ? null : <button
                       type="button"
                       className={`td-player-lock${player.seatLocked ? " active" : ""}`}
@@ -1111,21 +1392,6 @@ export default function TournamentDirector() {
                     <td className="td-number" data-label="Chips">{chips.toLocaleString()}</td>
                     <td className="td-number td-player-prize-pool-column" data-label="Prize pool">{formatCurrency(prizePool)}</td>
                     <td className="td-number td-player-bounty-pool-column" data-label="Bounty pool">{formatCurrency(bountyPrizePool)}</td>
-                    <td><button
-                      type="button"
-                      className="td-player-bustout"
-                      disabled={controls.saving}
-                      onClick={() => toggleTrackedBustout(player)}
-                    >{player.bustout ? "Restore" : "Bust"}</button></td>
-                    <td>{!player.bustout && <button
-                      type="button"
-                      className="td-player-move"
-                      disabled={controls.saving}
-                      onClick={() => {
-                        setPlayerError("");
-                        openMovePlayerDialog(player);
-                      }}
-                    >Move</button>}</td>
                     <td><button
                       type="button"
                       className="td-player-remove"
@@ -1141,6 +1407,7 @@ export default function TournamentDirector() {
               </tbody>
               {trackingRows.length > 0 && <tfoot><tr className="td-player-totals">
                 <th>Totals</th>
+                <td>{trackingRows.filter((player) => player.bustout).length.toLocaleString()}</td>
                 <td className="td-number">{trackingRows.length.toLocaleString()}</td>
                 {trackedEntryTypes.map((type) => <td className="td-number" key={type.key}>
                   {type.mandatory
@@ -1150,6 +1417,7 @@ export default function TournamentDirector() {
                       ).toLocaleString()
                   }
                 </td>)}
+                <td>—</td>
                 <td>—</td>
                 <td>—</td>
                 <td className="td-number">
@@ -1169,8 +1437,6 @@ export default function TournamentDirector() {
                     ? (tournament.bountyMandatory ? 1 : player.bountyCount) * Number(tournament.bountyCost ?? 0)
                     : 0),
                 0))}</td>
-                <td>{trackingRows.filter((player) => player.bustout).length.toLocaleString()}</td>
-                <td>—</td>
                 <td>—</td>
               </tr></tfoot>}
             </table>
@@ -1181,7 +1447,7 @@ export default function TournamentDirector() {
                   ref={newPlayerInputRef}
                   type="text"
                   placeholder="Player name; another player"
-                  title="Multiple names can be entered, separated by semicolons. To add n un-named players all at once, enter n-1 semicolons."
+                  title="Multiple names can be entered, separated by semicolons. To add n un-named players all at once, enter n-1 semicolons or +n."
                   value={newPlayerName}
                   disabled={controls.saving}
                   onChange={(event) => setNewPlayerName(event.target.value)}
@@ -1268,8 +1534,10 @@ export default function TournamentDirector() {
               <button type="submit" disabled={controls.saving || !tournament.allowPayoutOverride}>Apply</button>
               <small>Leave blank for automatic rounding. Applies to calculated payouts; manual payouts are unchanged. Any remainder goes to first place.</small>
             </form>
-            <table className="td-payout-table"><thead><tr><th>Place</th><th className="td-number">Payout</th></tr></thead>
-              <tbody>{summary.payouts.map((payout, index) => <tr key={index}><th>{index + 1}</th><td className="td-number">{field("payout", payout, {
+            <table className="td-payout-table"><thead><tr><th>Place</th><th>Player</th><th className="td-number">Payout</th></tr></thead>
+              <tbody>{summary.payouts.map((payout, index) => <tr key={index}><th>{index + 1}</th>
+                <td className="td-payout-player">{payoutPlayerNames.get(index + 1) ?? ""}</td>
+                <td className="td-number">{field("payout", payout, {
                 label: `Payout for place ${index + 1}`, step: "any", index,
                 payoutPlaces: summary.effectivePayoutPlaces, calculatedPayouts: summary.payouts,
                 disabled: !tournament.allowPayoutOverride,

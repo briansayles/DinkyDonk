@@ -41,6 +41,7 @@ body.tournament-print-page { margin: 0; background: #e7e7e7; color: black; font:
 .tournament-print-sheet table { width: 100%; border-collapse: collapse; table-layout: auto; }
 .tournament-print-sheet th, .tournament-print-sheet td { padding: 3pt 5pt; border: 1px solid #999; text-align: left; }
 .tournament-print-sheet .print-bustout-player { width: 35%; }
+.tournament-print-sheet .print-payout-player { text-align: left; }
 .tournament-print-sheet .print-chip-swatch { display: inline-block; width: 11pt; height: 11pt; border: 1px solid #777; vertical-align: middle; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .tournament-print-sheet .print-chip-swatch + .print-chip-swatch { margin-left: 3pt; }
 .tournament-print-sheet thead { display: table-header-group; }

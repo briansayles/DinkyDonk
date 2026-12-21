@@ -22,6 +22,9 @@ test("player lists split on semicolons, trim spaces, and name empty segments", (
     "Alex", "Sam", "Taylor", "Player 7", "Player 8",
   ]);
   assert.deepEqual(parsePlayerNames(""), ["Player 1"]);
+  assert.deepEqual(parsePlayerNames("+3", 7), [
+    "Player 7", "Player 8", "Player 9",
+  ]);
 });
 
 test("player IDs associate entry types even when names match another player", () => {

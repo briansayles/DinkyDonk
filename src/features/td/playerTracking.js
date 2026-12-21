@@ -9,6 +9,11 @@ export function isNamedParticipant(participant) {
 
 export function parsePlayerNames(value, startingPlayerNumber = 1) {
   let nextPlayerNumber = startingPlayerNumber;
+  const bulkMatch = /^\+(\d+)$/.exec(value.trim());
+  if (bulkMatch) {
+    const count = Number(bulkMatch[1]);
+    return Array.from({ length: count }, () => `Player ${nextPlayerNumber++}`);
+  }
   return value
     .split(";")
     .map((name) => {

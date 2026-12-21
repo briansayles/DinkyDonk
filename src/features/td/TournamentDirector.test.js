@@ -58,7 +58,7 @@ test("director summary reflects saved results without exposing future mystery bo
     assert.match(html, /<dt>Average chipstack<\/dt><dd>1,833<\/dd>/);
     assert.match(html, /<dt>Time remaining<\/dt><dd>09:20<\/dd>/);
     assert.ok(html.includes(`<th scope="row">Total</th><td>5</td><td>5,500</td><td>${formatCurrency(120)}</td>`));
-    assert.ok(html.includes(`<th scope="row">1</th><td>${formatCurrency(70)}</td>`));
+    assert.ok(html.includes(`<th scope="row">1</th><td></td><td>${formatCurrency(70)}</td>`));
     assert.match(html, /<dt>Bounty entries<\/dt><dd>2<\/dd>/);
     assert.ok(html.includes(`<dt>Bounty prize pool</dt><dd>${formatCurrency(10)}</dd>`));
     assert.doesNotMatch(html, /Add-ons|98765|Blinds schedule/);
@@ -93,6 +93,7 @@ test("director summary reflects saved results without exposing future mystery bo
       hostTime: 11000,
     }));
     assert.match(results, /<section class="print-new-page"><h2>Bustouts<\/h2>/);
+    assert.ok(results.includes(`<th scope="row">2</th><td>Winner</td><td>${formatCurrency(50)}</td>`));
     assert.ok(results.includes(`<td>2</td><td>Winner</td><td>${formatCurrency(50)}</td><td>7</td><td>25/50</td>`));
     assert.ok(results.includes(`<td>3</td><td>Legacy</td><td>${formatCurrency(0)}</td><td>3*</td><td>100/200 + 25</td>`));
     assert.match(results, /<td>4<\/td><td>Ambiguous<\/td><td>—<\/td><td>—<\/td><td>25\/50<\/td>/);

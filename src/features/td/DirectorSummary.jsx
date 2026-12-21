@@ -88,9 +88,14 @@ export default function DirectorSummary({ tournament, hostTime, logoRef, qrRef }
     <section>
       <h2>Payouts</h2>
       {summary.payouts.length ? <table>
-        <thead><tr><th>Place</th><th>Scheduled payout</th></tr></thead>
-        <tbody>{summary.payouts.map((amount, index) => <tr key={index}><th scope="row">{index + 1}</th><td>{amount == null ? "Unavailable" : formatCurrency(amount)}</td></tr>)}
-          <tr><th scope="row">Total</th><td>{summary.payouts.some((amount) => amount == null) ? "Unavailable" : formatCurrency(payoutTotal)}</td></tr>
+        <thead><tr><th>Place</th><th>Player</th><th>Scheduled payout</th></tr></thead>
+        <tbody>{summary.payouts.map((amount, index) => <tr key={index}>
+          <th scope="row">{index + 1}</th>
+          <td className="print-payout-player">{bustouts.find((bustout) => bustout.place === index + 1)?.name === "Unnamed"
+            ? "" : bustouts.find((bustout) => bustout.place === index + 1)?.name ?? ""}</td>
+          <td>{amount == null ? "Unavailable" : formatCurrency(amount)}</td>
+        </tr>)}
+          <tr><th scope="row">Total</th><td></td><td>{summary.payouts.some((amount) => amount == null) ? "Unavailable" : formatCurrency(payoutTotal)}</td></tr>
         </tbody>
       </table> : <p>No payouts.</p>}
     </section>

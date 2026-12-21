@@ -19,6 +19,13 @@ import { useTimer } from "../timer/useTimer";
 import { getViewerSummary, updateViewerPayoutNotifications } from "./viewerSummary";
 import { getRequestedTournamentId, getTimerWindowName, getTournamentUrl, getViewerShareUrl } from "./viewerShare";
 import { startViewerWakeLock } from "./viewerWakeLock";
+import {
+  applySpeechVoice,
+  loadBrowserSpeechSpeed,
+  loadBrowserVoice,
+  saveBrowserSpeechSpeed,
+  saveBrowserVoice,
+} from "../timer/speechSynthesis";
 
 const TIMER_ANCHOR_DRIFT_THRESHOLD_MS = 2_000;
 const VIEWER_SYNC_INTERVAL_MS = 1_000;
@@ -32,8 +39,93 @@ export default function NetworkViewer() {
   const [status, setStatus] = useState({ message: "Connecting to the desktop app...", missing: false });
   const [audioSettings, setAudioSettings] = useState(defaultTimerSettings);
   const [volume, setVolume] = useState(defaultTimerSettings.volume);
+  const [announcementVoice, setAnnouncementVoice] = useState(() =>
+    loadBrowserVoice(window.localStorage)
+  );
+  const [announcementSpeed, setAnnouncementSpeed] = useState(() =>
+    loadBrowserSpeechSpeed(window.localStorage)
+  );
+  const [speechVoices, setSpeechVoices] = useState([]);
+  const [voiceTestError, setVoiceTestError] = useState("");
+  const [audioControlsOpen, setAudioControlsOpen] = useState(false);
   const lastVolume = useRef(defaultTimerSettings.volume);
-  const viewerTimerSettings = useMemo(() => ({ ...audioSettings, volume }), [audioSettings, volume]);
+  const audioControlsRef = useRef(null);
+  const browserLanguages = navigator.languages?.length
+    ? navigator.languages
+    : [navigator.language].filter(Boolean);
+  const filteredSpeechVoices = speechVoices.filter((voice) =>
+    browserLanguages.some((language) =>
+      voice.lang.toLowerCase() === language.toLowerCase() ||
+      voice.lang.toLowerCase().split("-")[0] === language.toLowerCase().split("-")[0]
+    )
+  ).sort((first, second) => {
+    const naturalVoicePattern = /(natural|enhanced|premium|neural|siri|online)/i;
+    const firstNatural = naturalVoicePattern.test(`${first.name} ${first.voiceURI}`);
+    const secondNatural = naturalVoicePattern.test(`${second.name} ${second.voiceURI}`);
+    if (firstNatural !== secondNatural) return firstNatural ? -1 : 1;
+    const exactLocale = (voice) => browserLanguages.some((language) =>
+      voice.lang.toLowerCase() === language.toLowerCase()
+    );
+    if (exactLocale(first) !== exactLocale(second)) return exactLocale(first) ? -1 : 1;
+    return first.name.localeCompare(second.name, undefined, { sensitivity: "base" });
+  });
+  const viewerTimerSettings = useMemo(
+    () => ({ ...audioSettings, announcementSpeed, announcementVoice, volume }),
+    [audioSettings, announcementSpeed, announcementVoice, volume],
+  );
+
+  useEffect(() => {
+    const synthesis = window.speechSynthesis;
+    if (!synthesis) return undefined;
+    const refreshVoices = () => setSpeechVoices(synthesis.getVoices());
+    refreshVoices();
+    synthesis.addEventListener("voiceschanged", refreshVoices);
+    return () => synthesis.removeEventListener("voiceschanged", refreshVoices);
+  }, []);
+
+  useEffect(() => {
+    if (!audioControlsOpen) return undefined;
+    const closeOnOutsideClick = (event) => {
+      if (!audioControlsRef.current?.contains(event.target)) {
+        setAudioControlsOpen(false);
+      }
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setAudioControlsOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [audioControlsOpen]);
+
+  function selectAnnouncementVoice(event) {
+    const voiceUri = event.target.value;
+    setAnnouncementVoice(voiceUri);
+    saveBrowserVoice(window.localStorage, voiceUri);
+    setVoiceTestError("");
+  }
+
+  function testAnnouncementVoice() {
+    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+      setVoiceTestError("Speech synthesis is not available in this browser.");
+      return;
+    }
+    const utterance = new window.SpeechSynthesisUtterance(
+      "Dinky Donk. This is a voice preview.",
+    );
+    utterance.rate = announcementSpeed;
+    utterance.volume = volume;
+    applySpeechVoice(utterance, window.speechSynthesis, announcementVoice);
+    utterance.onerror = (event) => setVoiceTestError(
+      `Could not play the voice preview: ${event.error || "unknown error"}.`,
+    );
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(utterance);
+    setVoiceTestError("");
+  }
 
   useEffect(() => {
     const previous = previousPayoutSnapshot.current;
@@ -200,36 +292,99 @@ export default function NetworkViewer() {
             payoutNotification={payoutNotifications[0]}
             currentLevel={timer.currentLevel}
             headerActions={
-              <div className="network-viewer-sound-controls">
+              <div ref={audioControlsRef} className="network-viewer-sound-controls">
                 <button className="timer-qr-fullscreen-button" type="button"
                   onClick={() => {
                     if (!timer.viewerAudioEnabled) {
                       void timer.enableViewerAudio();
-                    } else if (volume > 0) {
-                      lastVolume.current = volume;
-                      setVolume(0);
-                    } else {
-                      setVolume(lastVolume.current);
                     }
+                    setAudioControlsOpen((open) => !open);
                   }}
-                  aria-label={!timer.viewerAudioEnabled ? "Enable sound" : volume > 0 ? "Mute sound" : "Unmute sound"}
-                  title={!timer.viewerAudioEnabled ? "Enable sound" : volume > 0 ? "Mute sound" : "Unmute sound"}>
+                  aria-label={!timer.viewerAudioEnabled ? "Enable sound" : audioControlsOpen ? "Hide audio controls" : "Show audio controls"}
+                  aria-expanded={audioControlsOpen}
+                  title={!timer.viewerAudioEnabled ? "Enable sound" : audioControlsOpen ? "Hide audio controls" : "Show audio controls"}>
                   <TimerIcon name={!timer.viewerAudioEnabled || volume === 0 ? "muted" : "volume"} />
                 </button>
-                <input
-                  type="range"
-                  disabled={!timer.viewerAudioEnabled}
-                  min="0"
-                  max="1"
-                  step="0.01"
-                  value={volume}
-                  onChange={(event) => {
-                    const nextVolume = Number(event.target.value);
-                    if (nextVolume > 0) lastVolume.current = nextVolume;
-                    setVolume(nextVolume);
-                  }}
-                  aria-label="Viewer volume"
-                />
+                {audioControlsOpen && <div className="network-viewer-sound-popover">
+                  <label className="network-viewer-volume-control">
+                    <span>Volume: {Math.round(volume * 100)}%</span>
+                    <span className="network-viewer-volume-row">
+                      <button
+                        className="network-viewer-mute-button"
+                        type="button"
+                        aria-label={volume > 0 ? "Mute sound" : "Unmute sound"}
+                        title={volume > 0 ? "Mute sound" : "Unmute sound"}
+                        onClick={() => {
+                          if (volume > 0) {
+                            lastVolume.current = volume;
+                            setVolume(0);
+                          } else {
+                            setVolume(lastVolume.current);
+                          }
+                        }}
+                      >
+                        <TimerIcon name={volume === 0 ? "muted" : "volume"} />
+                      </button>
+                      <input
+                        type="range"
+                        disabled={!timer.viewerAudioEnabled}
+                        min="0"
+                        max="1"
+                        step="0.01"
+                        value={volume}
+                        onChange={(event) => {
+                          const nextVolume = Number(event.target.value);
+                          if (nextVolume > 0) lastVolume.current = nextVolume;
+                          setVolume(nextVolume);
+                        }}
+                        aria-label="Viewer volume"
+                      />
+                    </span>
+                  </label>
+                  <label>
+                    <span>Announcement voice</span>
+                    <select
+                      value={announcementVoice}
+                      onChange={selectAnnouncementVoice}
+                      aria-label="Announcement voice"
+                      title="Stored only in this browser"
+                    >
+                      <option value="">Automatic (Browser Default)</option>
+                      {announcementVoice &&
+                        !filteredSpeechVoices.some((voice) => voice.voiceURI === announcementVoice) &&
+                        <option value={announcementVoice}>Unavailable voice — using automatic</option>}
+                      {filteredSpeechVoices.map((voice) => (
+                        <option key={voice.voiceURI} value={voice.voiceURI}>
+                          {voice.name} ({voice.lang})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="network-viewer-speech-speed">
+                    <span>Speech speed: {announcementSpeed.toFixed(2)}×</span>
+                    <input
+                      type="range"
+                      min="0.5"
+                      max="2"
+                      step="0.05"
+                      value={announcementSpeed}
+                      onChange={(event) => {
+                        const speed = Number(event.target.value);
+                        setAnnouncementSpeed(speed);
+                        saveBrowserSpeechSpeed(window.localStorage, speed);
+                      }}
+                      aria-label="Announcement speed"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={testAnnouncementVoice}
+                    disabled={!window.speechSynthesis || volume === 0}
+                  >Test Voice</button>
+                  {voiceTestError && <p className="network-viewer-voice-error" role="alert">
+                    {voiceTestError}
+                  </p>}
+                </div>}
               </div>
             }
             hideQrLinks
@@ -266,12 +421,15 @@ export default function NetworkViewer() {
                 <div className="timer-payout-table-scroll network-viewer-payout-table-scroll" role="region" aria-label="Payout table">
                   <table className="timer-payout-table network-viewer-payout-table">
                     <thead>
-                      <tr><th scope="col">Place</th><th scope="col">Payout</th></tr>
+                      <tr><th scope="col">Place</th><th scope="col">Player</th><th scope="col">Payout</th></tr>
                     </thead>
                     <tbody tabIndex={0}>
                       {summary.payouts.map((payout, index) => (
                         <tr key={index}>
                           <th scope="row">{index + 1}</th>
+                          <td className="timer-payout-player">{tournament.revealedPrizePayouts?.find((prize) =>
+                            prize.place === index + 1
+                          )?.playerName ?? ""}</td>
                           <td>{formatCurrency(payout)}</td>
                         </tr>
                       ))}
@@ -279,6 +437,7 @@ export default function NetworkViewer() {
                     <tfoot>
                       <tr>
                         <th scope="row">Total</th>
+                        <td></td>
                         <td className="timer-payout-total">
                           {formatCurrency(payoutTotal)}
                         </td>
