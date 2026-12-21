@@ -914,12 +914,28 @@ export function generateMysteryBounties(
     const minCents = Math.round(minBounty * 100);
     const maxCents = Math.round(maxBounty * 100);
 
+    if (!Number.isInteger(numPlayers) || numPlayers < 1) {
+        throw new Error("At least one mystery bounty payout is required.");
+    }
+
     if (totalPoolCents < numPlayers * minCents) {
-        throw new Error("Pool too small.");
+        const requiredPool = (numPlayers * minCents) / 100;
+        const feasibleMinimum = totalPoolCents / numPlayers / 100;
+        throw new Error(
+          `Pool too small. Bounty pool ${formatCurrency(totalPool)} cannot fund ${numPlayers} payouts at the ` +
+          `${formatCurrency(minBounty)} minimum. Add ${formatCurrency(requiredPool - totalPool)} to the pool, ` +
+          `or lower the minimum to ${formatCurrency(feasibleMinimum, 2)}.`
+        );
     }
 
     if (totalPoolCents > numPlayers * maxCents) {
-        throw new Error("Pool too large.");
+        const maximumPool = (numPlayers * maxCents) / 100;
+        const feasibleMaximum = totalPoolCents / numPlayers / 100;
+        throw new Error(
+          `Pool too large. Bounty pool ${formatCurrency(totalPool)} cannot fund ${numPlayers} payouts at the ` +
+          `${formatCurrency(maxBounty)} maximum. Reduce the pool by ${formatCurrency(totalPool - maximumPool)}, ` +
+          `or raise the maximum to ${formatCurrency(feasibleMaximum, 2)}.`
+        );
     }
 
     if (skew <= 0) {
@@ -972,6 +988,47 @@ export function generateMysteryBounties(
     );
 
     return payouts.map(c => c / 100);
+}
+
+export function generateMysteryBountiesWithFallback(
+  totalPool,
+  numPlayers,
+  minBounty,
+  maxBounty,
+  skew = 1,
+) {
+  try {
+    return {
+      payouts: generateMysteryBounties(totalPool, numPlayers, minBounty, maxBounty, skew),
+      adjusted: false,
+      minBounty,
+      maxBounty,
+      skew,
+    };
+  } catch (error) {
+    const exactAverage = Number(totalPool) / numPlayers;
+    const effectiveMin = Math.floor(
+      Math.min(Number(minBounty), exactAverage) * 100
+    ) / 100;
+    const effectiveMax = Math.ceil(
+      Math.max(Number(maxBounty), exactAverage) * 100
+    ) / 100;
+    const effectiveSkew = Math.max(0.1, Math.min(4, Number(skew) || 1));
+    return {
+      payouts: generateMysteryBounties(
+        totalPool,
+        numPlayers,
+        effectiveMin,
+        effectiveMax,
+        effectiveSkew,
+      ),
+      adjusted: true,
+      minBounty: effectiveMin,
+      maxBounty: effectiveMax,
+      skew: effectiveSkew,
+      originalError: error,
+    };
+  }
 }
 
 function projectBoundedSimplex(

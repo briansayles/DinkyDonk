@@ -23,6 +23,7 @@ export const BOUNTY_COST_ERROR = "Bounty cost must be a non-negative number.";
 export const MYSTERY_BOUNTY_TRIGGER_ERROR = "Mystery bounty trigger must be a whole number between 1 and 4294967295.";
 export const MYSTERY_BOUNTY_LEVEL_ERROR = "Mystery bounty level must match a blind level in the structure.";
 export const MYSTERY_BOUNTY_AMOUNTS_ERROR = "Mystery bounty minimum and maximum must be non-negative whole numbers.";
+export const MYSTERY_BOUNTY_RANGE_ERROR = "Mystery bounty minimum cannot exceed the maximum.";
 export const MYSTERY_BOUNTY_SKEW_ERROR = "Mystery bounty skew must be between 0.1 and 4 in increments of 0.1.";
 export const MYSTERY_BOUNTY_SKEW_DESCRIPTION = "Controls how unevenly the mystery bounty pool is distributed. Lower values tend to produce similar amounts; higher values tend to produce a few larger bounties and more smaller ones. Values in the 1.5 to 2.0 range produce typical mystery bounty distributions. The pool and minimum and maximum amounts also affect the result.";
 
@@ -32,6 +33,10 @@ export function getMysteryBountySettingsError(draft) {
       return MYSTERY_BOUNTY_AMOUNTS_ERROR;
     }
   }
+  if (Number(draft.mysteryBountyMin) > Number(draft.mysteryBountyMax)) {
+    return MYSTERY_BOUNTY_RANGE_ERROR;
+  }
+
   const value = draft.mysteryBountySkew;
   const skew = Number(value);
   if (value === "" || value == null || !Number.isFinite(skew) || skew < 0 || skew > 4 ||
@@ -40,6 +45,27 @@ export function getMysteryBountySettingsError(draft) {
     return MYSTERY_BOUNTY_SKEW_ERROR;
   }
   return "";
+}
+
+export function getMysteryBountyPlan(draft) {
+  const cost = Number(draft.bountyCost);
+  const minimum = Number(draft.mysteryBountyMin);
+  const maximum = Number(draft.mysteryBountyMax);
+  if (draft.mysteryBountyTrigger !== "players" ||
+      !Number.isFinite(cost) || cost <= 0 ||
+      !Number.isFinite(minimum) || !Number.isFinite(maximum) || minimum > maximum) {
+    return null;
+  }
+  const remainingPlayers = Number(draft.mysteryBountyPlayers);
+  if (!Number.isInteger(remainingPlayers) || remainingPlayers < 2) return null;
+  const payoutCount = remainingPlayers - 1;
+  return {
+    payoutCount,
+    minimumEntries: Math.ceil((payoutCount * minimum) / cost),
+    maximumEntries: maximum > 0
+      ? Math.floor((payoutCount * maximum) / cost)
+      : 0,
+  };
 }
 
 function mysteryBountyNumber(value) {
@@ -63,8 +89,17 @@ export function getMysteryBountyTriggerError(draft) {
 }
 
 export function getBountyCostError(draft) {
-  if (draft.bountyCost === "" || draft.bountyCost == null) return "";
+  if (draft.bountyCost === "" || draft.bountyCost == null) {
+    return draft.bountiesEnabled && draft.mysteryBountyEnabled &&
+      Number(draft.mysteryBountyMax) > 0
+      ? "A positive bounty cost is required for mystery bounties."
+      : "";
+  }
   const cost = Number(draft.bountyCost);
+  if (draft.bountiesEnabled && draft.mysteryBountyEnabled &&
+      Number(draft.mysteryBountyMax) > 0 && cost <= 0) {
+    return "A positive bounty cost is required for mystery bounties.";
+  }
   return Number.isFinite(cost) && cost >= 0 ? "" : BOUNTY_COST_ERROR;
 }
 
@@ -159,6 +194,8 @@ export function tournamentFromDraft(draft, editingId, existingTournament) {
     mysteryBountyMax: Number(draft.mysteryBountyMax),
     mysteryBountySkew: Number(draft.mysteryBountySkew),
     mysteryBountyPayouts: existingTournament?.mysteryBountyPayouts ?? null,
+    mysteryBountyError: existingTournament?.mysteryBountyError ?? null,
+    mysteryBountyNotice: existingTournament?.mysteryBountyNotice ?? null,
     buyinCost: draft.buyinCost === "" ? null : Number(draft.buyinCost),
     buyinDescription: draft.buyinDescription.trim() || null,
     rebuyCost: draft.rebuyCost === "" ? null : Number(draft.rebuyCost),

@@ -85,6 +85,9 @@ export function generateTriggeredMysteryBounties(tournament, now) {
   if (summary.remainingPlayers < 2) {
     throw new Error("At least two players must remain to generate mystery bounties.");
   }
+  if (summary.remainingPlayers === 2) {
+    return [summary.bountyPrizePool];
+  }
   // The generated values correspond to finishing places 2, 3, and so on.
   const payouts = generateMysteryBounties(
     summary.bountyPrizePool, summary.remainingPlayers - 1,

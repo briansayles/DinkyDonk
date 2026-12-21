@@ -75,6 +75,8 @@ th, td { padding: .3rem; border-bottom: 1px solid #405461; }
 .td-payout-rounding small { flex-basis: 100%; }
 .td-payout-total { text-align: right; font-variant-numeric: tabular-nums; }
 .td-payout-match { margin-left: .3rem; color: #55e878; }
+.td-notice { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .5rem; padding: .5rem .65rem; color: #d8eeff; background: rgba(139, 209, 255, .1); border-left: 3px solid #8bd1ff; }
+.td-notice p { margin: 0; }
 .td-table-imbalance-dialog { max-width: 28rem; padding: 1rem; color: #eef4f7; background: #1b2a33; border: 1px solid #8bb8ca; border-radius: .5rem; }
 .td-table-imbalance-dialog::backdrop { background: rgba(0, 0, 0, .65); }
 .td-table-imbalance-dialog h2 { margin: 0 0 .75rem; }

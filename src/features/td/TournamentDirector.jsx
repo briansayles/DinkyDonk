@@ -251,6 +251,8 @@ export default function TournamentDirector() {
         const mutableFields = [
           "playerTracking", "buyins", "rebuys", "addons", "bounties", "otherPrizePool", "otherChipstack", "bustouts",
           "mysteryBountyPayouts",
+          "mysteryBountyError",
+          "mysteryBountyNotice",
           "payoutPlaces", "payouts", "payoutRoundTo", "maxPlayersPerTable", "timerIsRunning",
           "timerStartedAt", "timerElapsedMs", "timerGeneration",
         ];
@@ -1168,7 +1170,21 @@ export default function TournamentDirector() {
       </div>
     </header>
     {printError && <p className="td-error" role="alert">{printError}</p>}
-    {controls.mysteryBountyError && <p className="td-error" role="alert">{controls.mysteryBountyError}</p>}
+    {controls.mysteryBountyError && <div className="td-error">
+      <p role="alert">
+        {controls.mysteryBountyError} Adjust the bounty cost or mystery-bounty
+        minimum/maximum in the tournament editor, save, then retry.
+      </p>
+      <button
+        type="button"
+        disabled={controls.saving}
+        onClick={() => controls.retryMysteryBounties(tournament)}
+      >Retry mystery bounty calculation</button>
+    </div>}
+    {controls.mysteryBountyNotice && <div className="td-notice" role="status">
+      <p>{controls.mysteryBountyNotice}</p>
+      <button type="button" onClick={() => controls.dismissMysteryBountyNotice(tournament)}>Dismiss</button>
+    </div>}
     {controls.storageError && <div>
       <p className="td-error" role="alert">{controls.storageError}</p>
       <button type="button" disabled={controls.saving} onClick={async () => {
@@ -1349,7 +1365,10 @@ export default function TournamentDirector() {
                     <td><button
                       type="button"
                       className="td-player-bustout"
-                      disabled={controls.saving}
+                      disabled={controls.saving || Boolean(controls.mysteryBountyError)}
+                      title={controls.mysteryBountyError
+                        ? "Fix the mystery bounty configuration before recording another bustout."
+                        : undefined}
                       onClick={() => toggleTrackedBustout(player)}
                     >{player.bustout ? "Restore" : "Bust"}</button></td>
                     <td className="td-number">1</td>

@@ -10,7 +10,16 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { DEFAULT_MAX_PLAYERS_PER_TABLE, normalizeMaxPlayersPerTable, sortChips, sortLevels, updateBustoutPayouts } from "../../domain/tournament";
+import {
+  DEFAULT_MAX_PLAYERS_PER_TABLE,
+  formatCurrency,
+  generateMysteryBountiesWithFallback,
+  getBountySummary,
+  normalizeMaxPlayersPerTable,
+  sortChips,
+  sortLevels,
+  updateBustoutPayouts,
+} from "../../domain/tournament";
 import {
   createPlayerId,
   getTournamentEndBustoutCount,
@@ -88,6 +97,7 @@ export function useTournaments({ invokeCommand = invoke, now = Date.now, reconci
   const [expandedTournamentId, setExpandedTournamentId] = useState(null);
   const [storageError, setStorageError] = useState("");
   const [mysteryBountyError, setMysteryBountyError] = useState("");
+  const [mysteryBountyNotice, setMysteryBountyNotice] = useState("");
   const [payoutNotifications, setPayoutNotifications] = useState([]);
   const [loadingTournaments, setLoadingTournaments] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -134,6 +144,16 @@ export function useTournaments({ invokeCommand = invoke, now = Date.now, reconci
     loadedSuccessfullyRef.current = true;
     latestTournamentsRef.current = normalizedTournaments;
     latestActiveTournamentIdRef.current = savedTournaments.activeTournamentId;
+    setMysteryBountyError(
+      normalizedTournaments.find((tournament) =>
+        tournament.id === savedTournaments.activeTournamentId
+      )?.mysteryBountyError ?? "",
+    );
+    setMysteryBountyNotice(
+      normalizedTournaments.find((tournament) =>
+        tournament.id === savedTournaments.activeTournamentId
+      )?.mysteryBountyNotice ?? "",
+    );
     setTournaments(normalizedTournaments);
     setActiveTournamentId((current) =>
       current === savedTournaments.activeTournamentId
@@ -240,14 +260,59 @@ export function useTournaments({ invokeCommand = invoke, now = Date.now, reconci
         try {
           const previous = baseTournaments.find((item) => item.id === tournament.id);
           const payouts = generateMysteryBountiesForUpdate(previous, tournament, now());
-          return payouts === null ? tournament : { ...tournament, mysteryBountyPayouts: payouts };
+          return payouts === null
+            ? tournament
+            : { ...tournament, mysteryBountyPayouts: payouts, mysteryBountyError: null };
         } catch (error) {
           if (!(error instanceof Error)) throw error;
-          if (!generationError) generationError = `Mystery bounty for ${tournament.name}: ${error.message}`;
-          return tournament;
+          try {
+            const payoutCount = Math.max(
+              0,
+              (tournament.buyins?.length ?? 0) - (tournament.bustouts?.length ?? 0) - 1,
+            );
+            if (payoutCount < 1) throw error;
+            const bountyCount = tournament.bountyMandatory
+              ? tournament.buyins?.length ?? 0
+              : tournament.bounties?.length ?? 0;
+            const pool = getBountySummary({
+              ...tournament,
+              buyinCount: tournament.buyins?.length ?? 0,
+              bountyCount,
+            }).prizePool;
+            const corrected = generateMysteryBountiesWithFallback(
+              pool,
+              payoutCount,
+              Number(tournament.mysteryBountyMin ?? 0),
+              Number(tournament.mysteryBountyMax ?? 0),
+              Number(tournament.mysteryBountySkew),
+            );
+            const notice =
+              `Mystery bounty payouts were generated automatically using temporary bounds ` +
+              `of ${formatCurrency(corrected.minBounty, 2)}–${formatCurrency(corrected.maxBounty, 2)}` +
+              `${corrected.skew !== Number(tournament.mysteryBountySkew)
+                ? ` and skew ${corrected.skew}` : ""}. Your saved settings were not changed.`;
+            setMysteryBountyNotice(notice);
+            setMysteryBountyError("");
+            return {
+              ...tournament,
+              mysteryBountyPayouts: corrected.payouts,
+              mysteryBountyError: null,
+              mysteryBountyNotice: notice,
+            };
+          } catch {
+            if (!generationError) generationError = `Mystery bounty for ${tournament.name}: ${error.message}`;
+            return tournament;
+          }
         }
       });
-      setMysteryBountyError(generationError);
+      if (generationError) {
+        setMysteryBountyError(generationError);
+        nextTournaments = nextTournaments.map((tournament) =>
+          tournament.id === latestActiveTournamentIdRef.current
+            ? { ...tournament, mysteryBountyError: generationError }
+            : tournament
+        );
+      }
     }
     let changes;
     try {
@@ -471,9 +536,24 @@ export function useTournaments({ invokeCommand = invoke, now = Date.now, reconci
       tournament.id === tournamentId ? expectedTournament : tournament,
     );
     const baseActiveId = tournamentId;
+    const isReset = timerState.timerElapsedMs === 0 &&
+      timerState.timerStartedAt === null &&
+      timerState.timerIsRunning === false;
+    if (isReset) {
+      setMysteryBountyError("");
+      setMysteryBountyNotice("");
+    }
     const nextTournaments = baseTournaments.map((tournament) =>
       tournament.id === tournamentId
-        ? { ...tournament, ...timerState }
+        ? {
+          ...tournament,
+          ...timerState,
+          ...(isReset ? {
+            mysteryBountyPayouts: null,
+            mysteryBountyError: null,
+            mysteryBountyNotice: null,
+          } : {}),
+        }
         : tournament,
     );
     if (!nextTournaments.some((tournament) => tournament.id === tournamentId)) {
@@ -900,6 +980,30 @@ export function useTournaments({ invokeCommand = invoke, now = Date.now, reconci
     await updateMaxPlayersPerTable(activeTournament.id, DEFAULT_MAX_PLAYERS_PER_TABLE);
   }
 
+  async function retryMysteryBounties(activeTournament) {
+    if (!activeTournament || savingRef.current) return false;
+    const current = latestTournamentsRef.current.find(
+      (tournament) => tournament.id === activeTournament.id,
+    );
+    if (!current) return false;
+    return persistTournamentData(
+      latestTournamentsRef.current,
+      activeTournament.id,
+      latestTournamentsRef.current,
+      activeTournament.id,
+      true,
+    );
+  }
+
+  async function dismissMysteryBountyNotice(activeTournament) {
+    if (!activeTournament) return false;
+    const saved = await updateTournamentControls(activeTournament, {
+      mysteryBountyNotice: null,
+    });
+    if (saved) setMysteryBountyNotice("");
+    return saved;
+  }
+
   return {
     activeTournament: tournaments.find(
       (tournament) => tournament.id === activeTournamentId,
@@ -916,6 +1020,7 @@ export function useTournaments({ invokeCommand = invoke, now = Date.now, reconci
     getLatestTournament: (id) => latestTournamentsRef.current.find((item) => item.id === id),
     loadingTournaments,
     mysteryBountyError,
+    mysteryBountyNotice,
     payoutNotifications,
     loadTournaments: reloadTournaments,
     persistTournamentData,
@@ -925,6 +1030,8 @@ export function useTournaments({ invokeCommand = invoke, now = Date.now, reconci
     resetEntryCounts,
     resetPayouts,
     resetTables,
+    retryMysteryBounties,
+    dismissMysteryBountyNotice,
     saveTournament,
     saving,
     setActiveTournamentId,

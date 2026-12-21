@@ -26,7 +26,7 @@ export default function App() {
   const [newRelease, setNewRelease] = useState(null);
   const [releaseLinkError, setReleaseLinkError] = useState("");
   const networkAppAutoOpenedRef = useRef(false);
-  const { loadingTournaments, storageError, mysteryBountyError } = useTournaments({
+  const { loadingTournaments, storageError } = useTournaments({
     generateMysteryBounties: true,
     generateMysteryBountiesOnPoll: true,
     notifyPayouts: false,
@@ -130,8 +130,8 @@ export default function App() {
           <button type="button" onClick={() => setNewRelease(null)} aria-label="Dismiss update notification">Dismiss</button>
           {releaseLinkError && <span role="alert">{releaseLinkError}</span>}
         </div>}
-        {(storageError || settingsError || mysteryBountyError) &&
-          <p className="app-splash-status" role="alert">{storageError || settingsError || mysteryBountyError}</p>}
+        {(storageError || settingsError) &&
+          <p className="app-splash-status" role="alert">{storageError || settingsError}</p>}
         {!startupReady && <div className="app-splash-loader" aria-hidden="true"><span /></div>}
         {!startupReady ? (
           <span className="app-splash-status">Getting the table ready...</span>
