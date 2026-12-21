@@ -900,6 +900,21 @@ export function useTournaments({ invokeCommand = invoke, now = Date.now, reconci
     await updateMaxPlayersPerTable(activeTournament.id, DEFAULT_MAX_PLAYERS_PER_TABLE);
   }
 
+  async function retryMysteryBounties(activeTournament) {
+    if (!activeTournament || savingRef.current) return false;
+    const current = latestTournamentsRef.current.find(
+      (tournament) => tournament.id === activeTournament.id,
+    );
+    if (!current) return false;
+    return persistTournamentData(
+      latestTournamentsRef.current,
+      activeTournament.id,
+      latestTournamentsRef.current,
+      activeTournament.id,
+      true,
+    );
+  }
+
   return {
     activeTournament: tournaments.find(
       (tournament) => tournament.id === activeTournamentId,
@@ -925,6 +940,7 @@ export function useTournaments({ invokeCommand = invoke, now = Date.now, reconci
     resetEntryCounts,
     resetPayouts,
     resetTables,
+    retryMysteryBounties,
     saveTournament,
     saving,
     setActiveTournamentId,

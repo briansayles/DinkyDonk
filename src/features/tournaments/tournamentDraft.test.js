@@ -25,7 +25,7 @@ test("structure editor groups buyin fields and preserves bounty settings", async
   });
 
   try {
-    const { createTournamentDraft, getBountyCostError, getMysteryBountySettingsError, getMysteryBountyTriggerError, mergeTournamentDraftChanges, tournamentFromDraft } =
+    const { createTournamentDraft, getBountyCostError, getMysteryBountyPlan, getMysteryBountySettingsError, getMysteryBountyTriggerError, mergeTournamentDraftChanges, tournamentFromDraft } =
       await server.ssrLoadModule("/src/features/tournaments/tournamentDraft.js");
     const { default: TournamentEditor } =
       await server.ssrLoadModule("/src/features/tournaments/TournamentEditor.jsx");
@@ -86,6 +86,22 @@ test("structure editor groups buyin fields and preserves bounty settings", async
     assert.match(markup, /Skew<input type="number" min="0.1" max="4" step="0.1"/);
     assert.match(markup, /Skew<input[^>]*title="Controls how unevenly the mystery bounty pool is distributed\.[^"]*Lower values[^"]*higher values/);
     assert.equal(getMysteryBountySettingsError(draft), "");
+    assert.match(
+      getMysteryBountySettingsError({ ...draft, mysteryBountyMin: 100, mysteryBountyMax: 10 }),
+      /minimum cannot exceed/,
+    );
+    assert.deepEqual(getMysteryBountyPlan({
+      ...draft,
+      mysteryBountyTrigger: "players",
+      mysteryBountyPlayers: 12,
+      bountyCost: 10,
+      mysteryBountyMin: 5,
+      mysteryBountyMax: 20,
+    }), {
+      payoutCount: 11,
+      minimumEntries: 6,
+      maximumEntries: 22,
+    });
     for (const invalid of ["", "-1", "1.5", "9007199254740992"]) {
       assert.match(getMysteryBountySettingsError({ ...draft, mysteryBountyMin: invalid }), /whole numbers/);
       assert.match(getMysteryBountySettingsError({ ...draft, mysteryBountyMax: invalid }), /whole numbers/);

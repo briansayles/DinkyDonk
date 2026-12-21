@@ -31,7 +31,7 @@ import {
   PAYOUT_MODELS,
 } from "../../domain/tournament";
 import CurrencyInput from "../../components/CurrencyInput";
-import { MYSTERY_BOUNTY_SKEW_DESCRIPTION } from "./tournamentDraft";
+import { getMysteryBountyPlan, MYSTERY_BOUNTY_SKEW_DESCRIPTION } from "./tournamentDraft";
 
 const SMALL_LEVEL_CHANGE_WARNING =
   "Small change from previous level. Consider removing this level or the previous one.";
@@ -76,6 +76,9 @@ export default function TournamentEditor({
     ? getStructureSupportedPlayers(draft.startingChipstack, draft.levels)
     : null;
   const levelStatistics = draft ? getLevelStatistics(draft.levels) : null;
+  const mysteryBountyPlan = draft?.bountiesEnabled && draft.mysteryBountyEnabled
+    ? getMysteryBountyPlan(draft)
+    : null;
   const percentFormat = new Intl.NumberFormat(undefined, {
     style: "percent",
     maximumFractionDigits: 0,
@@ -332,6 +335,13 @@ export default function TournamentEditor({
                             }}
                           />
                         </label>
+                        {mysteryBountyPlan && <p className="mystery-bounty-plan" role="status">
+                        At the trigger, {mysteryBountyPlan.payoutCount} mystery bounties will be paid.
+                        {" "}These constraints support between {mysteryBountyPlan.minimumEntries} and{" "}
+                        {mysteryBountyPlan.maximumEntries} bounty entries.
+                        {mysteryBountyPlan.maximumEntries < mysteryBountyPlan.minimumEntries &&
+                          " The current constraints are impossible; lower the minimum, raise the maximum, or change the bounty cost."}
+                        </p>}
                       </>
                     )}
                   </div>

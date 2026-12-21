@@ -914,12 +914,28 @@ export function generateMysteryBounties(
     const minCents = Math.round(minBounty * 100);
     const maxCents = Math.round(maxBounty * 100);
 
+    if (!Number.isInteger(numPlayers) || numPlayers < 1) {
+        throw new Error("At least one mystery bounty payout is required.");
+    }
+
     if (totalPoolCents < numPlayers * minCents) {
-        throw new Error("Pool too small.");
+        const requiredPool = (numPlayers * minCents) / 100;
+        const feasibleMinimum = totalPoolCents / numPlayers / 100;
+        throw new Error(
+          `Pool too small. Bounty pool ${formatCurrency(totalPool)} cannot fund ${numPlayers} payouts at the ` +
+          `${formatCurrency(minBounty)} minimum. Add ${formatCurrency(requiredPool - totalPool)} to the pool, ` +
+          `or lower the minimum to ${formatCurrency(feasibleMinimum, 2)}.`
+        );
     }
 
     if (totalPoolCents > numPlayers * maxCents) {
-        throw new Error("Pool too large.");
+        const maximumPool = (numPlayers * maxCents) / 100;
+        const feasibleMaximum = totalPoolCents / numPlayers / 100;
+        throw new Error(
+          `Pool too large. Bounty pool ${formatCurrency(totalPool)} cannot fund ${numPlayers} payouts at the ` +
+          `${formatCurrency(maxBounty)} maximum. Reduce the pool by ${formatCurrency(totalPool - maximumPool)}, ` +
+          `or raise the maximum to ${formatCurrency(feasibleMaximum, 2)}.`
+        );
     }
 
     if (skew <= 0) {

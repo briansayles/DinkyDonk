@@ -1809,6 +1809,15 @@
   gap: 0.35rem;
 }
 
+.mystery-bounty-plan {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: .5rem .65rem;
+  color: #d8eeff;
+  background: rgba(139, 209, 255, .1);
+  border-left: 3px solid #8bd1ff;
+}
+
 .tournament-flag-spacer {
   min-height: 1.5rem;
 }
