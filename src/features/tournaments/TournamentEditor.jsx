@@ -299,6 +299,7 @@ export default function TournamentEditor({
                           Minimum bounty
                           <input
                             type="number" min="0" max={Number.MAX_SAFE_INTEGER} step="1" required
+                            title="If needed when the mystery bounty is triggered, the program will temporarily override this minimum to calculate valid payouts without changing this saved value."
                             value={draft.mysteryBountyMin}
                             disabled={saving || !draft.bountiesEnabled}
                             onChange={(event) => setDraft((current) => ({
@@ -310,6 +311,7 @@ export default function TournamentEditor({
                           Maximum bounty
                           <input
                             type="number" min="0" max={Number.MAX_SAFE_INTEGER} step="1" required
+                            title="If needed when the mystery bounty is triggered, the program will temporarily override this maximum to calculate valid payouts without changing this saved value."
                             value={draft.mysteryBountyMax}
                             disabled={saving || !draft.bountiesEnabled}
                             onChange={(event) => setDraft((current) => ({
@@ -321,7 +323,7 @@ export default function TournamentEditor({
                           Skew
                           <input
                             type="number" min="0.1" max="4" step="0.1" required
-                            title={MYSTERY_BOUNTY_SKEW_DESCRIPTION}
+                            title={`${MYSTERY_BOUNTY_SKEW_DESCRIPTION} If needed at trigger time, the program will temporarily override the skew to calculate valid payouts without changing this saved value.`}
                             value={draft.mysteryBountySkew}
                             disabled={saving || !draft.bountiesEnabled}
                             onChange={(event) => setDraft((current) => ({

@@ -624,6 +624,8 @@ fn validate_director_update(update: &DirectorUpdate) -> Result<(), String> {
         "addons",
         "bounties",
         "mysteryBountyPayouts",
+        "mysteryBountyError",
+        "mysteryBountyNotice",
         "otherPrizePool",
         "otherChipstack",
         "bustouts",
@@ -729,6 +731,10 @@ fn validate_director_update(update: &DirectorUpdate) -> Result<(), String> {
         && !(t.mystery_bounty_payouts.is_none()
             && t.buyins.is_empty() && t.rebuys.is_empty() && t.addons.is_empty()
             && t.bounties.is_empty() && t.bustouts.is_empty())
+        && !(t.mystery_bounty_payouts.is_none()
+            && t.timer_elapsed_ms == Some(0.0)
+            && !t.timer_is_running
+            && t.timer_generation != update.expected.timer_generation)
     {
         return Err("Mystery bounty payouts can only be cleared by resetting entries.".into());
     }

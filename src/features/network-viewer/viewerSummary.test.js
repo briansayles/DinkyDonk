@@ -17,6 +17,7 @@ import {
   updateViewerPayoutNotifications,
 } from "./viewerSummary.js";
 import { getDisplayedTimerMessage, getMysteryBountyMessage, getTimerMessages } from "../timer/timerMessages.js";
+import { generateMysteryBountiesWithFallback } from "../../domain/tournament.js";
 
 test("viewer detects only newly revealed bounties, including simultaneous knockouts", () => {
   const first = { place: 5, timestamp: 100, amount: 10 };
@@ -143,6 +144,15 @@ test("mystery bounty generation uses the remaining places except the winner", (t
     timerElapsedMs: 1, timerIsRunning: false,
   };
   assert.deepEqual(generateTriggeredMysteryBounties(tournament, 0), [10, 10, 10]);
+  assert.deepEqual(generateTriggeredMysteryBounties({
+    ...tournament,
+    buyins: [{}, {}],
+    bountyCost: 10,
+    bountyMandatory: true,
+    mysteryBountyMin: 100,
+    mysteryBountyMax: 100,
+    bustouts: [],
+  }, 0), [20]);
   assert.equal(generateTriggeredMysteryBounties({ ...tournament, timerElapsedMs: 0 }, 0), null);
   assert.equal(generateTriggeredMysteryBounties({ ...tournament, bustouts: [{}] }, 0), null);
   assert.equal(generateTriggeredMysteryBounties({ ...tournament, mysteryBountyPayouts: [1, 2, 3] }, 0), null);
@@ -155,6 +165,14 @@ test("mystery bounty generation uses the remaining places except the winner", (t
   const inMoney = { ...tournament, mysteryBountyTrigger: "inMoney", percentPaid: 50 };
   assert.equal(generateTriggeredMysteryBounties(inMoney, 0), null);
   assert.deepEqual(generateTriggeredMysteryBounties({ ...inMoney, bustouts: [{}, {}, {}] }, 0), [15, 15]);
+});
+
+test("mystery bounty fallback lowers an impossible minimum", () => {
+  const result = generateMysteryBountiesWithFallback(100, 19, 10, 100, 1);
+  assert.equal(result.adjusted, true);
+  assert.equal(result.minBounty, 5.26);
+  assert.equal(result.payouts.length, 19);
+  assert.equal(Math.round(result.payouts.reduce((sum, payout) => sum + payout, 0) * 100), 10000);
 });
 
 test("mystery bounty notifications match newly saved knockouts to their places", () => {

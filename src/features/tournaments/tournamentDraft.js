@@ -194,6 +194,8 @@ export function tournamentFromDraft(draft, editingId, existingTournament) {
     mysteryBountyMax: Number(draft.mysteryBountyMax),
     mysteryBountySkew: Number(draft.mysteryBountySkew),
     mysteryBountyPayouts: existingTournament?.mysteryBountyPayouts ?? null,
+    mysteryBountyError: existingTournament?.mysteryBountyError ?? null,
+    mysteryBountyNotice: existingTournament?.mysteryBountyNotice ?? null,
     buyinCost: draft.buyinCost === "" ? null : Number(draft.buyinCost),
     buyinDescription: draft.buyinDescription.trim() || null,
     rebuyCost: draft.rebuyCost === "" ? null : Number(draft.rebuyCost),

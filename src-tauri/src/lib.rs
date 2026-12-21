@@ -196,6 +196,10 @@ struct Tournament {
     #[serde(default)]
     mystery_bounty_payouts: Option<Vec<f64>>,
     #[serde(default)]
+    mystery_bounty_error: Option<String>,
+    #[serde(default)]
+    mystery_bounty_notice: Option<String>,
+    #[serde(default)]
     buyin_cost: Option<f64>,
     #[serde(default)]
     buyin_description: Option<String>,
@@ -405,6 +409,8 @@ fn default_tournament_structure() -> Tournament {
         mystery_bounty_max: 0.0,
         mystery_bounty_skew: 0.0,
         mystery_bounty_payouts: None,
+        mystery_bounty_error: None,
+        mystery_bounty_notice: None,
         buyin_cost: Some(20.0),
         buyin_description: None,
         rebuy_cost: None,

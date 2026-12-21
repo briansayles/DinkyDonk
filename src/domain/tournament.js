@@ -990,6 +990,47 @@ export function generateMysteryBounties(
     return payouts.map(c => c / 100);
 }
 
+export function generateMysteryBountiesWithFallback(
+  totalPool,
+  numPlayers,
+  minBounty,
+  maxBounty,
+  skew = 1,
+) {
+  try {
+    return {
+      payouts: generateMysteryBounties(totalPool, numPlayers, minBounty, maxBounty, skew),
+      adjusted: false,
+      minBounty,
+      maxBounty,
+      skew,
+    };
+  } catch (error) {
+    const exactAverage = Number(totalPool) / numPlayers;
+    const effectiveMin = Math.floor(
+      Math.min(Number(minBounty), exactAverage) * 100
+    ) / 100;
+    const effectiveMax = Math.ceil(
+      Math.max(Number(maxBounty), exactAverage) * 100
+    ) / 100;
+    const effectiveSkew = Math.max(0.1, Math.min(4, Number(skew) || 1));
+    return {
+      payouts: generateMysteryBounties(
+        totalPool,
+        numPlayers,
+        effectiveMin,
+        effectiveMax,
+        effectiveSkew,
+      ),
+      adjusted: true,
+      minBounty: effectiveMin,
+      maxBounty: effectiveMax,
+      skew: effectiveSkew,
+      originalError: error,
+    };
+  }
+}
+
 function projectBoundedSimplex(
     values,
     target,
