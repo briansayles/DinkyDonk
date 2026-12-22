@@ -262,11 +262,22 @@ export function useTimer({
       timerSettings.countdownWarningSeconds * 1_000;
     const sameLevel = previousWarning?.levelKey === levelKey;
     let armed = sameLevel ? previousWarning.armed : true;
+    const previousRemainingMs = sameLevel
+      ? previousWarning.remainingMs
+      : null;
+    const endTransitionGuardMs = 500;
 
     if (levelKey !== null) {
-      if (currentLevel.remainingMs > warningThresholdMs) {
+      if (!sameLevel) {
+        armed = currentLevel.remainingMs > warningThresholdMs;
+      } else if (currentLevel.remainingMs > warningThresholdMs) {
         armed = true;
-      } else if (currentLevel.remainingMs > 0 && startedAt !== null && armed) {
+      } else if (
+        currentLevel.remainingMs > endTransitionGuardMs &&
+        startedAt !== null &&
+        armed &&
+        previousRemainingMs > warningThresholdMs
+      ) {
         playLevelAlarm(
           currentLevel.level,
           timerSettings.countdownWarningSound,
@@ -279,7 +290,11 @@ export function useTimer({
       armed = true;
     }
 
-    previousWarningLevelRef.current = { levelKey, armed };
+    previousWarningLevelRef.current = {
+      levelKey,
+      armed,
+      remainingMs: currentLevel?.remainingMs ?? null,
+    };
   }, [
     activeTournament?.id,
     currentLevel?.index,

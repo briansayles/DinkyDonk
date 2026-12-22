@@ -211,6 +211,7 @@ export default function TournamentDirector() {
   const [roundingDraft, setRoundingDraft] = useState(null);
   const [newPlayerName, setNewPlayerName] = useState("");
   const [playerError, setPlayerError] = useState("");
+  const [playerSortMode, setPlayerSortMode] = useState("table");
   const [tableImbalance, setTableImbalance] = useState(null);
   const tableImbalanceDialogRef = useRef(null);
   const [movePlayer, setMovePlayer] = useState(null);
@@ -386,7 +387,7 @@ export default function TournamentDirector() {
   ] : [];
   const maxPerTable = tournament ? normalizeMaxPlayersPerTable(tournament.maxPlayersPerTable) : 9;
   const playerDisplayRows = tournament
-    ? getPlayerDisplayRows(tournament, maxPerTable)
+    ? getPlayerDisplayRows(tournament, maxPerTable, playerSortMode)
     : [];
   const tableBreakInfo = tournament
     ? getTableBreakInfo(tournament, maxPerTable)
@@ -1279,6 +1280,8 @@ export default function TournamentDirector() {
                 {trackedEntryTypes.map((type) =>
                   <th className="td-player-entry-column" key={type.key}>{type.label}</th>
                 )}
+                {playerSortMode !== "table" &&
+                  <th className="td-player-position-column">Table</th>}
                 <th className="td-player-position-column">Seat</th>
                 <th className="td-player-move-column">Move</th>
                 <th className="td-player-lock-column">Lock</th>
@@ -1292,6 +1295,8 @@ export default function TournamentDirector() {
                   const previousPlayer = playerDisplayRows[index - 1];
                   const playerGroup = player.bustout
                     ? "busted"
+                    : playerSortMode !== "table"
+                      ? "active"
                     : player.tableNumber != null && player.seatNumber != null
                       ? `table:${player.tableNumber}`
                       : "unassigned";
@@ -1299,11 +1304,16 @@ export default function TournamentDirector() {
                     ? null
                     : previousPlayer.bustout
                       ? "busted"
+                      : playerSortMode !== "table"
+                        ? "active"
                       : previousPlayer.tableNumber != null && previousPlayer.seatNumber != null
                         ? `table:${previousPlayer.tableNumber}`
                         : "unassigned";
                   const startsGroup = playerGroup !== previousGroup;
                   const groupMembers = playerDisplayRows.filter((row) => {
+                    if (playerSortMode !== "table") {
+                      return Boolean(row.bustout) === Boolean(player.bustout) && !row.vacant;
+                    }
                     const rowGroup = row.bustout
                       ? "busted"
                       : row.tableNumber != null && row.seatNumber != null
@@ -1313,13 +1323,16 @@ export default function TournamentDirector() {
                   });
                   const groupHeading = player.bustout
                     ? `Busted players (${groupMembers.length})`
+                    : playerSortMode !== "table"
+                      ? `Active players (${groupMembers.length})`
                     : playerGroup === "unassigned"
                       ? `Unassigned players (${groupMembers.length})`
                       : `Table ${player.tableNumber} (${groupMembers.length} occupied, ${maxPerTable - groupMembers.length} empty)`;
                   if (player.vacant) {
                     return <Fragment key={player.playerId}>
                       {startsGroup && <tr className="td-player-group-heading">
-                        <th colSpan={10 + trackedEntryTypes.length}>{groupHeading}</th>
+                        <th colSpan={10 + trackedEntryTypes.length +
+                          (playerSortMode === "table" ? 0 : 1)}>{groupHeading}</th>
                       </tr>}
                       <tr className="td-player-vacant td-player-seat-row">
                         <td></td>
@@ -1327,8 +1340,9 @@ export default function TournamentDirector() {
                         {trackedEntryTypes.map((type) =>
                           <td key={type.key}></td>
                         )}
+                        {playerSortMode !== "table" && <td>{player.tableNumber}</td>}
                         <td className="td-player-seat-cell td-player-position-value">{player.seatNumber}</td>
-                        <td colSpan="7"></td>
+                        <td colSpan={playerSortMode === "table" ? 7 : 7}></td>
                       </tr>
                     </Fragment>;
                   }
@@ -1348,7 +1362,8 @@ export default function TournamentDirector() {
                     : 0;
                   return <Fragment key={player.playerId}>
                     {startsGroup && <tr className="td-player-group-heading">
-                      <th colSpan={10 + trackedEntryTypes.length}>{groupHeading}</th>
+                      <th colSpan={10 + trackedEntryTypes.length +
+                        (playerSortMode === "table" ? 0 : 1)}>{groupHeading}</th>
                     </tr>}
                     <tr className={[
                       player.bustout ? "td-player-busted" : "",
@@ -1385,6 +1400,8 @@ export default function TournamentDirector() {
                         onBlur={(event) => updateTrackedEntry(player, type.key, event.target.value)}
                       />}
                     </td>)}
+                    {playerSortMode !== "table" &&
+                      <td className="td-player-position-value">{player.bustout ? null : player.tableNumber ?? "—"}</td>}
                     <td className="td-player-seat-cell td-player-position-value">
                       {player.bustout ? null : player.seatNumber ?? "—"}
                     </td>
@@ -1422,7 +1439,8 @@ export default function TournamentDirector() {
                     </tr>
                   </Fragment>;
                 })}
-                {trackingRows.length === 0 && <tr><td className="td-player-empty" colSpan={10 + trackedEntryTypes.length}>No named players entered.</td></tr>}
+                {trackingRows.length === 0 && <tr><td className="td-player-empty" colSpan={10 + trackedEntryTypes.length +
+                  (playerSortMode === "table" ? 0 : 1)}>No named players entered.</td></tr>}
               </tbody>
               {trackingRows.length > 0 && <tfoot><tr className="td-player-totals">
                 <th>Totals</th>
@@ -1436,6 +1454,7 @@ export default function TournamentDirector() {
                       ).toLocaleString()
                   }
                 </td>)}
+                {playerSortMode !== "table" && <td>—</td>}
                 <td>—</td>
                 <td>—</td>
                 <td>—</td>
@@ -1459,6 +1478,24 @@ export default function TournamentDirector() {
                 <td>—</td>
               </tr></tfoot>}
             </table>
+            <div className="td-player-sort-controls" role="group" aria-label="Sort players">
+              <span>Sort by</span>
+              <button
+                type="button"
+                aria-pressed={playerSortMode === "entry"}
+                onClick={() => setPlayerSortMode("entry")}
+              >Entry order</button>
+              <button
+                type="button"
+                aria-pressed={playerSortMode === "name"}
+                onClick={() => setPlayerSortMode("name")}
+              >Name</button>
+              <button
+                type="button"
+                aria-pressed={playerSortMode === "table"}
+                onClick={() => setPlayerSortMode("table")}
+              >Table</button>
+            </div>
             <form className="td-player-add-form" onSubmit={addTrackedPlayer}>
               <label>
                 Player name(s)

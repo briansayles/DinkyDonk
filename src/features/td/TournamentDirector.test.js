@@ -172,6 +172,12 @@ test("seating chart randomly assigns all remaining players to balanced tables", 
     assert.match(html, /<h2>Table 1<\/h2>/);
     assert.match(html, /<h2>Table 3<\/h2>/);
     assert.match(html, /<th>Player<\/th>/);
+    const sevenTableHtml = renderToStaticMarkup(createElement(SeatingChart, {
+      tournament: { name: "Test" },
+      tables: Array.from({ length: 7 }, () => [[1, 2]]),
+    }));
+    assert.equal((sevenTableHtml.match(/class="print-seating-grid"/g) ?? []).length, 2);
+    assert.match(sevenTableHtml, /<h2>Table 7<\/h2>/);
     assert.match(html, /src="\/qr-buymecoffee\.png" alt="Buy Me a Coffee QR code"/);
     assert.match(html, /<td>1<\/td><td>\d+<\/td>/);
   } finally {

@@ -560,6 +560,42 @@ test("small minimum payouts do not invalidate the entire calculated paytable", (
   assert.equal(payouts.reduce((sum, amount) => sum + Math.round(amount * 100), 0), 200000);
 });
 
+test("legacy mixed zero payout arrays recalculate instead of acting as manual overrides", () => {
+  const payouts = getEffectivePayouts({
+    playerCount: 190,
+    totalPrizePool: 37_500,
+    percentPaid: 20,
+    payoutModel: "Steep",
+    allowPayoutOverride: true,
+    payoutPlaces: 38,
+    payoutRoundTo: 20,
+    payouts: [...Array.from({ length: 20 }, () => 20), ...Array.from({ length: 18 }, () => 0)],
+  }).payouts;
+  assert.equal(payouts.length, 38);
+  assert.ok(payouts.every((payout) => payout >= 20));
+});
+
+test("feasible rounding keeps every paid place positive for every payout model", () => {
+  for (const payoutModel of ["Standard", "Flat", "Steep"]) {
+    const payouts = calculateDefaultPayouts({
+      playersPaid: 38,
+      totalPrizePool: 37_500,
+      payoutModel,
+      payoutRoundTo: 20,
+    });
+    assert.equal(payouts.length, 38);
+    assert.ok(payouts.every((payout) => payout >= 20), payoutModel);
+    assert.ok(
+      payouts.filter((payout) => payout === 20).length < payouts.length / 2,
+      `${payoutModel} has too many minimum payouts`,
+    );
+    assert.equal(
+      payouts.reduce((total, payout) => total + Math.round(payout * 100), 0),
+      3_750_000,
+    );
+  }
+});
+
 test("calculated payouts use the average to select increments and reconcile the pool in cents", () => {
   const calculate = (playersPaid, totalPrizePool) =>
     calculateDefaultPayouts({ playersPaid, totalPrizePool, payoutModel: "Standard" });
