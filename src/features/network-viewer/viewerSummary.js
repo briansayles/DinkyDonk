@@ -15,15 +15,17 @@ import {
   generateMysteryBounties,
   isMysteryBountyTriggered,
   normalizeMaxPlayersPerTable,
+  areAddonsEnabled,
+  areRebuysEnabled,
 } from "../../domain/tournament.js";
 
 export function getViewerSummary(tournament) {
   const entries = [
     { count: tournament.buyinCount, cost: tournament.buyinCost, chips: tournament.startingChipstack },
-    ...(tournament.rebuysAllowed
+    ...(areRebuysEnabled(tournament)
       ? [{ count: tournament.rebuyCount, cost: tournament.rebuyCost, chips: tournament.rebuyChipstack }]
       : []),
-    ...(tournament.addonsAllowed
+    ...(areAddonsEnabled(tournament)
       ? [{ count: tournament.addonCount, cost: tournament.addonCost, chips: tournament.addonChipstack }]
       : []),
   ];

@@ -10,6 +10,7 @@
 
 import {
   formatChipNumber,
+  formatChipDenomination,
   formatChipStackTotal,
   formatCurrency,
   getChipColorUpsByLevel,
@@ -298,7 +299,7 @@ export default function TournamentList({
                             <table className="tournament-chip-table">
                               <thead>
                                 <tr>
-                                  <th scope="col">Color</th>
+                                  <th scope="col">Preview</th>
                                   <th className="numeric-column" scope="col">Denomination</th>
                                   <th className="numeric-column" scope="col">Per player</th>
                                   <th className="numeric-column" scope="col">Per-player stack</th>
@@ -309,12 +310,18 @@ export default function TournamentList({
                               <tbody>
                                 {tournament.chips.map((chip, index) => (
                                   <tr key={index}>
-                                    <td>
+                                    <td className="tournament-chip-preview-cell">
                                       <span
-                                        className="chip-color-swatch"
-                                        style={{ backgroundColor: chip.color }}
-                                        aria-label={chip.color}
-                                      />
+                                        className="tournament-chip-preview"
+                                        style={{
+                                          "--chip-color": chip.color,
+                                          "--chip-edge-spot-color": chip.edgeSpotColor ?? "#ffffff",
+                                          "--chip-text-color": chip.textColor ?? "#ffffff",
+                                          "--chip-edge-spot-quantity": chip.edgeSpotQuantity ?? 6,
+                                        }}
+                                        role="img"
+                                        aria-label={`${formatChipDenomination(chip.denomination)} chip`}
+                                      >{formatChipDenomination(chip.denomination)}</span>
                                     </td>
                                     <td className="numeric-column">{formatChipNumber(chip.denomination)}</td>
                                     <td className="numeric-column">
@@ -426,19 +433,18 @@ export default function TournamentList({
                                   {(colorUpsByLevel.get(index) ?? []).map(
                                     (chip, chipIndex) => (
                                       <span
-                                        className="chip-color-up"
+                                        className="tournament-chip-preview tournament-list-chip-preview"
                                         key={`${chip.color}-${chipIndex}`}
+                                        style={{
+                                          "--chip-color": chip.color,
+                                          "--chip-edge-spot-color": chip.edgeSpotColor ?? "#ffffff",
+                                          "--chip-text-color": chip.textColor ?? "#ffffff",
+                                          "--chip-edge-spot-quantity": chip.edgeSpotQuantity ?? 6,
+                                        }}
+                                        role="img"
+                                        aria-label={`Color up ${formatChipDenomination(chip.denomination)} chips`}
                                       >
-                                        <span
-                                          className="chip-color-swatch"
-                                          style={{
-                                            backgroundColor: chip.color,
-                                          }}
-                                          aria-hidden="true"
-                                        />
-                                        Color up{" "}
-                                        {formatChipNumber(chip.denomination)}{" "}
-                                        chips
+                                        {formatChipDenomination(chip.denomination)}
                                       </span>
                                     ),
                                   )}

@@ -57,6 +57,28 @@ export const PAYOUT_ROUND_TO_TABLE = [
   { minPayout: Infinity, roundTo: 500 },
 ];
 
+function hasConfiguredEntryType(cost, chipstack, records) {
+  return [cost, chipstack].some((value) =>
+    Number(value) > 0
+  ) || (records?.length ?? 0) > 0;
+}
+
+export function areRebuysEnabled(tournament) {
+  return hasConfiguredEntryType(
+    tournament?.rebuyCost,
+    tournament?.rebuyChipstack,
+    tournament?.rebuys,
+  );
+}
+
+export function areAddonsEnabled(tournament) {
+  return hasConfiguredEntryType(
+    tournament?.addonCost,
+    tournament?.addonChipstack,
+    tournament?.addons,
+  );
+}
+
 function isFourOrSixScaledBlind(smallBlind) {
   let value = Number(smallBlind);
   if (!Number.isFinite(value) || value <= 0) return false;
@@ -474,6 +496,10 @@ export function getBountySummary({ bountiesEnabled, bountyMandatory, bountyCost,
   return { count, prizePool: getEntryContributions(count, bountyCost, 0).contribution };
 }
 
+export function areBountiesEnabled(tournament) {
+  return tournament?.bountyCost !== "" && tournament?.bountyCost != null;
+}
+
 export function isMysteryBountyTriggered({ tournament, elapsedMs, startingPlayers, remainingPlayers, effectivePayoutPlaces }) {
   if (!tournament?.bountiesEnabled || !tournament.mysteryBountyEnabled) return false;
   if (tournament.mysteryBountyTrigger === "level") {
@@ -514,10 +540,10 @@ export function updateBustoutPayouts(tournament) {
   }
   const counts = [
     { count: tournament.buyins?.length ?? 0, cost: tournament.buyinCost },
-    ...(tournament.rebuysAllowed
+    ...(areRebuysEnabled(tournament)
       ? [{ count: tournament.rebuys?.length ?? 0, cost: tournament.rebuyCost }]
       : []),
-    ...(tournament.addonsAllowed
+    ...(areAddonsEnabled(tournament)
       ? [{ count: tournament.addons?.length ?? 0, cost: tournament.addonCost }]
       : []),
   ];

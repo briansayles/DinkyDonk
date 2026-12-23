@@ -10,6 +10,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import AboutPanel from "../about/AboutPanel";
+import AppTour from "../tours/AppTour";
+import { completeAppTour, hasCompletedAppTour } from "../tours/appTourStorage";
 import SettingsPanel from "../settings/SettingsPanel";
 import { useTimerSettings } from "../settings/useTimerSettings";
 import { useTimer } from "../timer/useTimer";
@@ -30,6 +32,9 @@ export default function NetworkApp() {
     return tabs.includes(navigation?.tab) ? navigation.tab : tabs[0];
   });
   const [activeTournamentId, setActiveTournamentId] = useState(null);
+  const [tourOpen, setTourOpen] = useState(() =>
+    !hasCompletedAppTour(window.localStorage)
+  );
   const invokeCommand = useCallback(async (command, args) => {
     if (command === "load_timer_settings") return networkRequest("/api/app/settings");
     if (command === "save_timer_settings") return networkRequest("/api/app/settings", args);
@@ -73,6 +78,11 @@ export default function NetworkApp() {
     setActiveTab(tab);
   }
 
+  function closeTour() {
+    completeAppTour(window.localStorage);
+    setTourOpen(false);
+  }
+
   return (
     <main className="container network-app">
       <header className="app-heading">
@@ -81,9 +91,14 @@ export default function NetworkApp() {
           <h1>DinkyDonk v{APP_VERSION} Poker Tournament Manager and Timer</h1>
           <p className="app-heading-tagline">DinkyDonk is Free and Open-Source</p>
         </div>
+        <button
+          className="app-tour-button"
+          type="button"
+          onClick={() => setTourOpen(true)}
+        >Take tour</button>
       </header>
       <p className="network-app-warning">Anyone who can reach this page can view and change tournaments, participant records, and global settings. There is no password or encryption. Use only on a trusted network.</p>
-      <nav className="tab-navigation" role="tablist" aria-label="Main navigation">
+      <nav className="tab-navigation" role="tablist" aria-label="Main navigation" data-tour="navigation">
         {tabs.map((tab) => (
           <button key={tab} id={`network-tab-${tab.toLowerCase()}`}
             className={`tab-button${activeTab === tab ? " active" : ""}`}
@@ -93,10 +108,10 @@ export default function NetworkApp() {
           </button>
         ))}
       </nav>
-      <section id="network-panel-tournaments" role="tabpanel" aria-labelledby="network-tab-tournaments" hidden={activeTab !== "Tournaments"}>
+      <section id="network-panel-tournaments" role="tabpanel" aria-labelledby="network-tab-tournaments" hidden={activeTab !== "Tournaments"} data-tour="tournaments">
         <TournamentManager embedded onActiveTournamentChange={setActiveTournamentId} />
       </section>
-      <section id="network-panel-settings" className="tab-panel" role="tabpanel" aria-labelledby="network-tab-settings" hidden={activeTab !== "Settings"}>
+      <section id="network-panel-settings" className="tab-panel" role="tabpanel" aria-labelledby="network-tab-settings" hidden={activeTab !== "Settings"} data-tour="settings">
         <h2>Settings</h2>
         {timer.viewerAudioError && <p className="storage-error" role="alert">{timer.viewerAudioError}</p>}
         {!settings.timerSettingsLoaded && <p>Loading settings...</p>}
@@ -112,10 +127,11 @@ export default function NetworkApp() {
           previewTimerStart={timer.previewTimerStart} previewTimerPause={timer.previewTimerPause}
           invokeCommand={invokeCommand} />}
       </section>
-      <section id="network-panel-about" className="tab-panel" role="tabpanel" aria-labelledby="network-tab-about" hidden={activeTab !== "About"}>
+      <section id="network-panel-about" className="tab-panel" role="tabpanel" aria-labelledby="network-tab-about" hidden={activeTab !== "About"} data-tour="about">
         <h2>About</h2>
         <AboutPanel />
       </section>
+      <AppTour open={tourOpen} onClose={closeTour} onNavigate={selectTab} />
     </main>
   );
 }
