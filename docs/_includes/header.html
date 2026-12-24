@@ -2,66 +2,176 @@
     <div class="header-content">
         <div class="header-content-inner">
             <div class="row">
-                <div class="col-md-2">
+                <div class="col-md-4">
                     <a class="" href="#page-top">
                         <img class="img-responsive header-logo" src="img/logo.png"
                             alt="DinkyDonk"
                             >
                     </a>
                 </div>
-                <div class="col-md-10">     
+                <div class="col-md-8">     
                     <h1>DinkyDonk</h1>
                     <h2>Run Your Poker Night Like a Pro.</h2>
                     <hr>
                     <p>
+                    <strong>
                     The completely free, open-source poker tournament manager and timer
                     that handles everything from blinds and player seating
                     to payouts and mystery bounties.
+                    </strong>
                     </p>
                     <p>
+                    <strong>
                     Display synchronized tournament timers on multiple screens
-                    and manage your tournament right from your phone.
+                    while you manage the tournament right from your phone.
+                    </strong>
                     </p>
                     <p>
                     <strong>
                         No subscriptions. No accounts. No limits. Ever.
                     </strong>
                     </p>
-                    <div class="hero-buttons">
-                    <a href="https://github.com/briansayles/DinkyDonk/releases/latest"
-                    class="btn btn-primary btn-xl">
-                        Download DinkyDonk
-                        <small id="latest-version"></small>
-                    </a>
 
-                    <script>
-                    fetch("https://api.github.com/repos/briansayles/DinkyDonk/releases/latest")
-                        .then(r => r.json())
-                        .then(data => {
-                            if (data.tag_name) {
-                                document.getElementById("latest-version").textContent =
-                                    ` (${data.tag_name})`;
-                            }
-                        })
-                        .catch(() => {});
-                    </script>    
-
+                    <!-- <div class="hero-buttons"> -->
+                    <h3>
+                    <strong>
+                        Ready for your next poker night?
+                    </strong>
+                    </h3>
+                    <div class="download-buttons">
+                        <a id="download-windows"
+                        href="https://github.com/briansayles/DinkyDonk/releases/latest"
+                        class="btn btn-primary btn-xl">
+                            Windows
+                        </a>
+                        <a id="download-mac"
+                        href="https://github.com/briansayles/DinkyDonk/releases/latest"
+                        class="btn btn-primary btn-xl">
+                            macOS
+                        </a>
+                        <a id="download-linux"
+                        href="https://github.com/briansayles/DinkyDonk/releases/latest"
+                        class="btn btn-primary btn-xl">
+                            Linux
+                        </a>
+                        <a id="download-android"
+                        href="https://github.com/briansayles/DinkyDonk/releases/latest"
+                        class="btn btn-primary btn-xl">
+                            Android
+                        </a>
+                    </div>
+                    <p class="download-version">
+                        Latest version: <span id="latest-version">Loading...</span>
+                    </p>
                     <a
                         href="#features"
-                        class="btn btn-default btn-xl"
+                        class="btn btn-default btn-xl page-scroll"
                     >
                         Explore Features
                     </a>
-                    </div>
+                </div>
+            </div>
+            <div class="row">
+                <div class="col-md-12">
 
-                    <p class="hero-platforms">
-                    Windows &bull; macOS &bull; Linux &bull; Android
-                    </p>
-                    <!-- <div class="col-md-10">
-                        <h1>DinkyDonk Poker Tournament Manager and Timer</h1>
-                    </div> -->
                 </div>
             </div>
         </div>
     </div>
 </header>
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+
+    const releaseUrl =
+        "https://github.com/briansayles/DinkyDonk/releases/latest";
+
+    const apiUrl =
+        "https://api.github.com/repos/briansayles/DinkyDonk/releases/latest";
+
+    const buttons = {
+        windows: document.getElementById("download-windows"),
+        mac: document.getElementById("download-mac"),
+        linux: document.getElementById("download-linux"),
+        android: document.getElementById("download-android"),
+        windows2: document.getElementById("download-windows-2"),
+        mac2: document.getElementById("download-mac-2"),
+        linux2: document.getElementById("download-linux-2"),
+        android2: document.getElementById("download-android-2")
+    };
+
+    const versionElement = document.getElementById("latest-version");
+    const versionElement2 = document.getElementById("latest-version-2");
+    
+    try {
+        const response = await fetch(apiUrl);
+
+        if (!response.ok) {
+            throw new Error(`GitHub API returned ${response.status}`);
+        }
+
+        const release = await response.json();
+
+        // Display the latest version
+        const version = release.tag_name
+            .replace(/^DinkyDonk-v/i, "")
+            .replace(/^v/i, "");
+
+        versionElement.textContent = `v${version}`;
+        versionElement2.textContent = `v${version}`;
+
+        const assets = release.assets || [];
+
+        // Find an asset matching a filename pattern
+        const findAsset = (pattern) =>
+            assets.find(asset => pattern.test(asset.name));
+
+        // WINDOWS: Prefer x64 NSIS installer
+        const windows = findAsset(/_x64-setup\.exe$/i);
+
+        // MAC: Prefer universal, then Apple Silicon, then Intel
+        const mac =
+            findAsset(/universal.*\.dmg$/i) ||
+            findAsset(/aarch64.*\.dmg$/i) ||
+            findAsset(/x64.*\.dmg$/i) ||
+            findAsset(/x86_64.*\.dmg$/i);
+
+        // LINUX: Prefer AppImage
+        const linux = findAsset(/\.AppImage$/i);
+
+        // ANDROID: Prefer APK
+        const android = findAsset(/\.apk$/i);
+
+        // Update buttons with actual download URLs
+        const downloads = {
+            windows: [buttons.windows, buttons.windows2],
+            mac: [buttons.mac, buttons.mac2],
+            linux: [buttons.linux, buttons.linux2],
+            android: [buttons.android, buttons.android2],
+        };
+
+        const assetsByPlatform = { windows, mac, linux, android };
+        Object.entries(downloads).forEach(([platform, matchingButtons]) => {
+            const asset = assetsByPlatform[platform];
+            matchingButtons.filter(Boolean).forEach((button) => {
+                if (asset) {
+                    button.href = asset.browser_download_url;
+                } else {
+                    button.href = releaseUrl;
+                    button.title = "View available downloads on GitHub";
+                }
+            });
+        });
+
+    } catch (error) {
+
+        console.error("Unable to retrieve latest release:", error);
+
+        [versionElement, versionElement2].filter(Boolean).forEach((element) => {
+            element.textContent = "See GitHub for latest version";
+        });
+
+        // All buttons retain their original fallback URLs
+    }
+
+});
+</script>
