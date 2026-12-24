@@ -44,6 +44,60 @@ body.tournament-print-page { margin: 0; background: #e7e7e7; color: black; font:
 .tournament-print-sheet .print-payout-player { text-align: left; }
 .tournament-print-sheet .print-chip-swatch { display: inline-block; width: 11pt; height: 11pt; border: 1px solid #777; vertical-align: middle; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .tournament-print-sheet .print-chip-swatch + .print-chip-swatch { margin-left: 3pt; }
+.print-color-up-previews { white-space: nowrap; }
+.print-color-up-previews .print-chip-preview { width: 13pt; min-width: 13pt; height: 13pt; margin-right: 2pt; font-size: 5pt; }
+.print-chip-preview-cell { text-align: center; }
+.print-chip-preview {
+  display: inline-grid;
+  width: 15pt;
+  min-width: 15pt;
+  height: 15pt;
+  place-items: center;
+  color: var(--chip-text-color);
+  font-size: 5.5pt;
+  font-weight: 700;
+  line-height: 1;
+  border-radius: 50%;
+  background:
+    radial-gradient(
+      circle closest-side,
+      var(--chip-color) calc(75% - .3pt),
+      var(--chip-edge-spot-color) calc(75% - .3pt) 75%,
+      transparent 75%
+    ),
+    repeating-conic-gradient(
+      from calc(-360deg /3 /2 / var(--chip-edge-spot-quantity)),
+      var(--chip-edge-spot-color) 0deg calc(360deg /3 / var(--chip-edge-spot-quantity)),
+      var(--chip-color) calc(360deg /3 / var(--chip-edge-spot-quantity)) calc(360deg / var(--chip-edge-spot-quantity))
+    );
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.tournament-print-options-dialog {
+  max-width: 28rem;
+  padding: 1rem;
+}
+
+.tournament-print-options-dialog form > label {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  margin: .75rem 0;
+}
+
+.tournament-print-options-dialog .form-field {
+  align-items: stretch;
+  flex-direction: column;
+}
+
+@media print {
+  .tournament-print-sheet .timer-chip,
+  .tournament-print-sheet .tournament-chip-preview {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
 .tournament-print-sheet thead { display: table-header-group; }
 .tournament-print-sheet tr { break-inside: avoid; }
 .tournament-print-sheet .print-layout { border-collapse: separate; border-spacing: 0; }
@@ -52,7 +106,8 @@ body.tournament-print-page { margin: 0; background: #e7e7e7; color: black; font:
 .tournament-print-sheet .print-layout > tbody > tr { break-inside: auto; page-break-inside: auto; }
 .tournament-print-sheet .print-new-page { margin-top: 20pt; }
 .tournament-print-sheet .print-seating-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 10pt; align-items: start; }
-.tournament-print-sheet .print-seating-table { min-width: 0; break-inside: avoid; }
+.tournament-print-sheet .print-seating-grid + .print-seating-grid { break-before: page; }
+.tournament-print-sheet .print-seating-table { min-width: 0; break-inside: avoid; page-break-inside: avoid; }
 
 @media print {
   @page { margin: 6mm 15mm 15mm; }

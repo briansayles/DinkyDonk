@@ -52,20 +52,27 @@ export function getPersistedSeatingChart(tournament) {
 }
 
 export default function SeatingChart({ tournament, tables, logoRef, qrRef }) {
+  const tableGroups = Array.from(
+    { length: Math.ceil(tables.length / 6) },
+    (_, index) => tables.slice(index * 6, index * 6 + 6),
+  );
   return <PrintLayout logoRef={logoRef} qrRef={qrRef} tournamentName={tournament.name} subtitle="Random seating chart">
     <header>
       <p>This chart uses the current assigned table and seat numbers.</p>
     </header>
-    <div className="print-seating-grid">
-      {tables.map((seats, index) => <section className="print-seating-table" key={index}>
-        <h2>Table {index + 1}</h2>
-        <table>
-          <thead><tr><th>Seat</th><th>Player</th></tr></thead>
-          <tbody>{seats.map((player, seatIndex) => <tr key={player.playerId ?? `${index}:${seatIndex}`}>
-            <td>{player.seatNumber ?? seatIndex + 1}</td><td>{player.name ?? player}</td>
-          </tr>)}</tbody>
-        </table>
-      </section>)}
-    </div>
+    {tableGroups.map((group, groupIndex) => <div className="print-seating-grid" key={groupIndex}>
+      {group.map((seats, groupTableIndex) => {
+        const index = groupIndex * 6 + groupTableIndex;
+        return <section className="print-seating-table" key={index}>
+          <h2>Table {index + 1}</h2>
+          <table>
+            <thead><tr><th>Seat</th><th>Player</th></tr></thead>
+            <tbody>{seats.map((player, seatIndex) => <tr key={player.playerId ?? `${index}:${seatIndex}`}>
+              <td>{player.seatNumber ?? seatIndex + 1}</td><td>{player.name ?? player}</td>
+            </tr>)}</tbody>
+          </table>
+        </section>;
+      })}
+    </div>)}
   </PrintLayout>;
 }

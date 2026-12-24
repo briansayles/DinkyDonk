@@ -167,6 +167,27 @@ test("player display rows include every vacant seat after seating is assigned", 
   );
 });
 
+test("player display rows support entry and name sort modes", () => {
+  const tournament = {
+    buyins: [
+      { playerId: "z", name: "Zoe", timestamp: 2 },
+      { playerId: "a", name: "Alex", timestamp: 1 },
+    ],
+    bustouts: [],
+    rebuys: [],
+    addons: [],
+    bounties: [],
+  };
+  assert.deepEqual(
+    getPlayerDisplayRows(tournament, 9, "entry").map((player) => player.name),
+    ["Alex", "Zoe"],
+  );
+  assert.deepEqual(
+    getPlayerDisplayRows(tournament, 9, "name").map((player) => player.name),
+    ["Alex", "Zoe"],
+  );
+});
+
 test("busted players sort below active seated and unseated players", () => {
   const tournament = {
     buyins: [

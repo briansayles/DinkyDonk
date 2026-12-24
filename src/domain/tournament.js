@@ -57,6 +57,28 @@ export const PAYOUT_ROUND_TO_TABLE = [
   { minPayout: Infinity, roundTo: 500 },
 ];
 
+function hasConfiguredEntryType(cost, chipstack, records) {
+  return [cost, chipstack].some((value) =>
+    Number(value) > 0
+  ) || (records?.length ?? 0) > 0;
+}
+
+export function areRebuysEnabled(tournament) {
+  return hasConfiguredEntryType(
+    tournament?.rebuyCost,
+    tournament?.rebuyChipstack,
+    tournament?.rebuys,
+  );
+}
+
+export function areAddonsEnabled(tournament) {
+  return hasConfiguredEntryType(
+    tournament?.addonCost,
+    tournament?.addonChipstack,
+    tournament?.addons,
+  );
+}
+
 function isFourOrSixScaledBlind(smallBlind) {
   let value = Number(smallBlind);
   if (!Number.isFinite(value) || value <= 0) return false;
@@ -211,6 +233,7 @@ function calculateRawPayoutValues({
   playersPaid,
   totalPrizePool,
   constants,
+  minimumPayout = 0,
 }) {
   if (
     sequence.length === 0 ||
@@ -225,11 +248,12 @@ function calculateRawPayoutValues({
     return null;
   }
 
+  const curveScale = Math.min(1, 10 / playersPaid);
   const weights = sequence.map((place) => {
     const placeOffset = place - 1;
     const exponentValue =
-      -constants.decay * placeOffset -
-      constants.taper *
+      -constants.decay * curveScale * placeOffset -
+      constants.taper * curveScale *
         (placeOffset / playersPaid) ** constants.exponent;
     return Math.exp(exponentValue);
   });
@@ -238,13 +262,27 @@ function calculateRawPayoutValues({
     return null;
   }
 
-  return weights.map((weight) => (totalPrizePool * weight) / totalWeight);
+  const raw = weights.map((weight) => (totalPrizePool * weight) / totalWeight);
+  const floor = Math.max(0, Number(minimumPayout) || 0);
+  if (floor === 0 || totalPrizePool < floor * playersPaid) return raw;
+  const aboveFloor = raw.map((value) => Math.max(floor, value));
+  const excess = aboveFloor.reduce((total, value) => total + value, 0) - totalPrizePool;
+  if (excess <= 0) return aboveFloor;
+  const adjustable = aboveFloor.reduce(
+    (total, value) => total + Math.max(0, value - floor),
+    0,
+  );
+  if (adjustable <= 0) return aboveFloor;
+  return aboveFloor.map((value) =>
+    value - (Math.max(0, value - floor) / adjustable) * excess
+  );
 }
 
 export function calculateRawPayouts({
   playersPaid,
   totalPrizePool,
   payoutModel,
+  minimumPayout = 0,
 }) {
   if (
     !Number.isInteger(playersPaid) ||
@@ -262,6 +300,7 @@ export function calculateRawPayouts({
     playersPaid,
     totalPrizePool,
     constants: PAYOUT_MODEL_CONSTANTS[payoutModel],
+    minimumPayout,
   });
 }
 
@@ -331,12 +370,15 @@ function roundAndBalancePayouts(rawPayouts, totalPrizePool, payoutRoundTo) {
     return null;
   }
   const averageCents = totalPrizePool * 100 / rawPayouts.length;
+  const roundingBaseCents = rawPayouts.length >= 20
+    ? averageCents / 2
+    : averageCents;
   return aestheticallyRound(
     rawPayouts.map((payout) => payout * 100),
     totalCents,
     0,
     totalCents,
-    averageCents,
+    roundingBaseCents,
     payoutRoundTo == null ? undefined : Math.round(payoutRoundTo * 100),
   ).map((payout) => payout / 100);
 }
@@ -364,10 +406,17 @@ export function calculateDefaultPayouts({
     return [];
   }
 
+  const averageCents = totalPrizePool * 100 / playersPaid;
+  const roundingBaseCents = playersPaid >= 20
+    ? averageCents / 2
+    : averageCents;
   const rawPayouts = calculateRawPayouts({
     playersPaid,
     totalPrizePool,
     payoutModel,
+    minimumPayout: payoutRoundTo ?? (
+      getTournamentIncrement(roundingBaseCents) / 100
+    ),
   });
   const calculatedPayouts =
     rawPayouts && roundAndBalancePayouts(rawPayouts, totalPrizePool, payoutRoundTo);
@@ -407,8 +456,10 @@ export function getEffectivePayouts({
   const manualPayouts = Array.from({ length: effectivePayoutPlaces }, (_, index) =>
     Number(payouts[index] ?? 0),
   );
+  const hasCompleteManualPayouts = manualPayouts.some((payout) => payout !== 0) &&
+    manualPayouts.every((payout) => Number.isFinite(payout) && payout > 0);
   const useCalculatedPayouts =
-    !allowPayoutOverride || !manualPayouts.some((payout) => payout !== 0);
+    !allowPayoutOverride || !hasCompleteManualPayouts;
   return {
     defaultPayoutPlaces,
     effectivePayoutPlaces,
@@ -443,6 +494,10 @@ export function getEntryContributions(count, cost, chipstack) {
 export function getBountySummary({ bountiesEnabled, bountyMandatory, bountyCost, bountyCount = 0, buyinCount = 0 }) {
   const count = bountiesEnabled ? (bountyMandatory ? buyinCount : bountyCount) : 0;
   return { count, prizePool: getEntryContributions(count, bountyCost, 0).contribution };
+}
+
+export function areBountiesEnabled(tournament) {
+  return tournament?.bountyCost !== "" && tournament?.bountyCost != null;
 }
 
 export function isMysteryBountyTriggered({ tournament, elapsedMs, startingPlayers, remainingPlayers, effectivePayoutPlaces }) {
@@ -485,10 +540,10 @@ export function updateBustoutPayouts(tournament) {
   }
   const counts = [
     { count: tournament.buyins?.length ?? 0, cost: tournament.buyinCost },
-    ...(tournament.rebuysAllowed
+    ...(areRebuysEnabled(tournament)
       ? [{ count: tournament.rebuys?.length ?? 0, cost: tournament.rebuyCost }]
       : []),
-    ...(tournament.addonsAllowed
+    ...(areAddonsEnabled(tournament)
       ? [{ count: tournament.addons?.length ?? 0, cost: tournament.addonCost }]
       : []),
   ];

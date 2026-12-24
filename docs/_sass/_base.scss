@@ -52,6 +52,7 @@ p {
 }
 
 .text-faded {
+    @include sans-serif-font;
     color: rgba(white, .7);
 }
 
@@ -155,7 +156,7 @@ header {
     min-height: auto;
     @include background-cover;
     background-position: center;
-    background-image: url('../img/header.jpg');
+    background-image: url('../img/header.png');
     text-align: center;
     color: white;
     .header-content {
@@ -189,6 +190,15 @@ header {
         gap: 15px;
         margin: 20px 0;
     }
+    .header-content-inner p {
+    font-family: 'Open Sans', Arial, sans-serif;
+    font-size: 19px;
+    line-height: 1.6;
+    color: #ffffff;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
+    max-width: 750px;
+    margin: 20px auto;
+    }
     @media (max-width: 767px) {
         .header-links {
             gap: 8px;
@@ -208,7 +218,7 @@ header {
     }
     @media (max-width: 991px) {
         .header-logo {
-            max-width: 300px;
+            max-width: 450px;
             width: 100%;
             margin: 0 auto;
         }
@@ -232,7 +242,23 @@ header {
             }
         }
     }
+    @media (max-width: 480px) {
+        .header-content-inner p {
+            margin: 12px auto;
+            font-size: 15px;
+            line-height: 1.5;
+        }
+
+        .header-content-inner h1 {
+            font-size: 34px;
+        }
+
+        .header-content-inner h2 {
+            font-size: 21px;
+        }
+    }
 }
+
 
 // Sections
 
@@ -326,10 +352,198 @@ header {
     }
 }
 
+// .call-to-action {
+//     padding: 60px 0;
+//     text-align: center;
+//     display: flex;
+//     flex-direction: column;
+//     align-items: center;
+//     .container,
+//     .col-md-12 {
+//         width: 100%;
+//         text-align: center;
+//     }
+//     .download-buttons {
+//         display: flex;
+//         justify-content: center;
+//         flex-wrap: wrap;
+//         gap: 1rem;
+//     }
+//     h2 {
+//         margin: 0 auto 20px;
+//     }
+// }
+/* ==========================================
+   Bottom Download Section
+   ========================================== */
+
 .call-to-action {
-    h2 {
-        margin: 0 auto 20px;
+    background: linear-gradient(
+        135deg,
+        #d8ebdc 0%,
+        #f7faf7 50%,
+        #c5e2cb 100%
+    );
+
+    padding: 85px 20px 90px;
+    text-align: center;
+    border-top: 1px solid #dce8df;
+    border-bottom: 1px solid #dce8df;
+}
+
+.contact-github-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5em;
+}
+
+.contact-github-button i,
+.contact-github-button span {
+    display: inline-block;
+    vertical-align: middle;
+}
+
+/* Heading */
+
+.call-to-action .section-heading {
+    font-family: 'Open Sans', Arial, sans-serif;
+    font-size: 34px;
+    font-weight: 700;
+    color: #183326;
+    margin: 0 0 15px;
+}
+
+/* Short description */
+
+.call-to-action .download-description {
+    font-size: 18px;
+    line-height: 1.6;
+    color: #52665a;
+    margin: 0 auto 30px;
+    max-width: 650px;
+}
+
+/* Platform buttons */
+
+.call-to-action .download-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 14px;
+    margin: 25px auto 0;
+}
+
+/* Override Creative theme button styling */
+
+.call-to-action .download-buttons .btn {
+    background-color: #237a16;
+    border: 2px solid #237a16;
+    border-radius: 50px;
+
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 700;
+    text-transform: uppercase;
+
+    min-width: 145px;
+    padding: 15px 24px;
+
+    transition:
+        background-color 0.2s ease,
+        transform 0.2s ease,
+        box-shadow 0.2s ease;
+}
+
+/* Hover and keyboard focus */
+
+.call-to-action .download-buttons .btn:hover,
+.call-to-action .download-buttons .btn:focus-visible {
+    background-color: #185c10;
+    border-color: #185c10;
+    color: #ffffff;
+
+    transform: translateY(-3px);
+
+    box-shadow: 0 6px 18px rgba(24, 92, 16, 0.25);
+}
+
+/* Version information */
+
+.call-to-action .download-version {
+    font-size: 14px;
+    color: #66776a;
+    margin-top: 20px;
+    opacity: 1;
+}
+
+/* Mobile */
+
+@media (max-width: 600px) {
+
+    .call-to-action {
+        padding: 60px 18px 65px;
     }
+
+    .call-to-action .section-heading {
+        font-size: 27px;
+        line-height: 1.3;
+    }
+
+    .call-to-action .download-description {
+        font-size: 16px;
+        margin-bottom: 25px;
+    }
+
+    .call-to-action .download-buttons {
+        gap: 12px;
+        flex-direction: column;
+    }
+}
+
+#features {
+    background: linear-gradient(
+        120deg,
+        #3b9b55 0%,
+        #a8d5b2 30%,
+        #f2f8f3 50%,
+        #a8d5b2 70%,
+        #3b9b55 100%
+    );
+    h2, p {
+        font-family: sans-serif;
+        text-align: center;
+        color: #000000;
+    }
+}
+
+#screenshots {
+    background: linear-gradient(
+        120deg,
+        #e8dfcc 0%,
+        #f8f5ed 35%,
+        #ffffff 50%,
+        #f8f5ed 65%,
+        #e8dfcc 100%
+    );
+    h2, p {
+        font-family: sans-serif;
+        text-align: center;
+        color: #000000;
+    }
+}
+
+#story {
+    background: linear-gradient(
+        135deg,
+        #202420 0%,
+        #292b27 50%,
+        #202420 100%
+    );
+}
+
+#contact {
+    background-color: #faf8f3;
 }
 
 // Bootstrap Overrides
@@ -395,5 +609,240 @@ img::-moz-selection {
 
 body {
     -webkit-tap-highlight-color: $theme-dark;
+}
+/* =========================
+   FEATURE CARD GRID
+   ========================= */
+
+.feature-grid {
+    margin-top: 0px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 15px;
+    width: 100%;
+}
+
+/* =========================
+   FLIP CARD BUTTON
+   ========================= */
+
+.flip-card {
+    position: relative;
+    width: 100%;
+    height: 140px;
+    perspective: 1000px;
+
+    border: none;
+    padding: 0;
+    margin: 0;
+    background: transparent;
+
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+}
+
+/* Visible keyboard focus */
+.flip-card:focus {
+    outline: none;
+}
+
+.flip-card:focus-visible {
+    outline: 3px solid #f4d782;
+    outline-offset: 4px;
+}
+
+/* =========================
+   INNER FLIPPING ELEMENT
+   ========================= */
+
+.flip-card-inner {
+    position: relative;
+    width: 100%;
+    height: 100%;
+
+    transition: transform 0.7s ease;
+    transform-style: preserve-3d;
+}
+
+/* flipped state */
+.flip-card.flipped .flip-card-inner {
+    transform: rotateY(180deg);
+}
+
+/* optional desktop hover */
+@media (hover: hover) {
+    .flip-card:hover .flip-card-inner {
+        transform: rotateY(180deg);
+    }
+}
+
+
+/* =========================
+   FRONT/BACK FACES
+   ========================= */
+
+.flip-card-front,
+.flip-card-back {
+    position: absolute;
+    inset: 0;
+
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+
+    padding: 15px;
+    text-align: center;
+    font-family: open-sans, sans-serif;
+
+    border-radius: 10px;
+
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+}
+
+/* front face */
+
+.flip-card-front {
+    background: linear-gradient(145deg, rgba(25, 88, 59, 0.98), rgba(13, 47, 33, 0.98));
+    border: 1px solid rgba(235, 206, 132, 0.65);
+    border-top: 3px solid #dfbf6e;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+    color: #fff;
+    position: absolute;
+}
+
+.flip-card-front::after {
+    content: "Tap to learn more ↻";
+    position: absolute;
+    bottom: 12px;
+    left: 0;
+    right: 0;
+    font-size: 11px;
+    font-weight: normal;
+    opacity: 0.75;
+    text-transform: none;
+}
+
+/* back face */
+
+.flip-card-back {
+    background: #174e36;
+    border: 1px solid #dfbf6e;
+    color: #fff;
+
+    transform: rotateY(180deg);
+
+    font-size: 1em;
+    line-height: 1.25;
+}
+
+/* =========================
+   TYPOGRAPHY
+   ========================= */
+
+.flip-card h4 {
+    margin: 0;
+    font-size: 1.5em;
+    font-weight: 600;
+    color: inherit;
+}
+
+.flip-card-back p {
+    margin: 0;
+}
+
+/* optional icon support */
+
+.flip-card i {
+    margin-bottom: 10px;
+    font-size: 2em;
+}
+
+/* =========================
+   RESPONSIVE BREAKPOINTS
+   ========================= */
+
+/* Large tablets */
+@media (max-width: 1199px) {
+    .feature-grid {
+        grid-template-columns: repeat(3, 1fr);
+    }
+}
+
+/* Phones */
+@media (max-width: 767px) {
+    .feature-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 12px;
+    }
+
+    .flip-card {
+        height: 125px;
+    }
+
+    .flip-card h4 {
+        font-size: 1.5em;
+    }
+
+    .flip-card-back {
+        font-size: 0.85em;
+    }
+}
+
+.navbar-logo {
+    height: calc(100%);
+    /* max-height: 40px; */
+    width: auto;
+}
+
+/* Move Buy Me a Coffee widget to top-right */
+/* #bmc-wbtn {
+    position: fixed !important;
+    top: 60px !important;
+    bottom: auto !important;
+    right: 18px !important;
+} */
+
+/* Donation popup: top-right */
+/* #bmc-iframe {
+    position: fixed !important;
+    top: 132px !important;
+    bottom: auto !important;
+    right: 18px !important;
+    left: auto !important;
+} */
+
+/* Buy Me a Coffee welcome message */
+/* div[style*="transform-origin: right bottom"][style*="max-width: 260px"] {
+    top: 132px !important;
+    bottom: auto !important;
+    right: 102px !important;
+    transform-origin: right top !important;
+} */
+
+#story .story-quote {
+    font-family: sans-serif;
+    font-size: 26px;
+    font-weight: 500;
+    line-height: 1.6;
+    color: #f1d58a;
+    margin: 35px 0;
+}
+
+#story .story-dedication {
+    font-family: sans-serif;
+    font-size: 20px;
+    margin-top: 35px;
+}
+
+.download-version {
+font-family: 'Open Sans', Arial, sans-serif;
+font-size: 19px;
+line-height: 1.6;
+color: #000000;
+max-width: 750px;
+margin: 20px auto;
 }
 

@@ -84,7 +84,7 @@ test("viewer totals use aggregate records and exclude disabled entry types", () 
   const summary = getViewerSummary({
     buyinCount: 10, buyinCost: 20, startingChipstack: 1000,
     rebuyCount: 2, rebuyCost: 10, rebuyChipstack: 500, rebuysAllowed: true,
-    addonCount: 4, addonCost: 100, addonChipstack: 1000, addonsAllowed: false,
+    addonCount: 4, addonCost: 0, addonChipstack: 0, addonsAllowed: false,
     otherPrizePool: 30, otherChipstack: 1000, bustoutCount: 3,
     percentPaid: 20, payoutModel: "Standard", allowPayoutOverride: false,
     payoutPlaces: 0, payouts: [], maxPlayersPerTable: 3,

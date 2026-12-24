@@ -79,8 +79,21 @@ export function getTrackedPlayerRows(tournament) {
   });
 }
 
-export function getPlayerDisplayRows(tournament, maxPlayersPerTable) {
+export function getPlayerDisplayRows(tournament, maxPlayersPerTable, sortMode = "table") {
   const players = getTrackedPlayerRows(tournament);
+  if (sortMode === "entry") {
+    return [...players].sort((first, second) =>
+      Boolean(first.bustout) - Boolean(second.bustout) ||
+      Number(first.timestamp ?? 0) - Number(second.timestamp ?? 0)
+    );
+  }
+  if (sortMode === "name") {
+    return [...players].sort((first, second) =>
+      Boolean(first.bustout) - Boolean(second.bustout) ||
+      first.name.localeCompare(second.name, undefined, { sensitivity: "base" }) ||
+      Number(first.timestamp ?? 0) - Number(second.timestamp ?? 0)
+    );
+  }
   const active = players.filter((player) => !player.bustout);
   const seatingIsAssigned = active.length > 0 &&
     active.every((player) =>

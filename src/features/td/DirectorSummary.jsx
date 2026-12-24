@@ -10,6 +10,8 @@
 
 import {
   formatBlinds, formatClock, formatCurrency, getBountySummary, getCurrentOrLastLevel,
+  areAddonsEnabled,
+  areRebuysEnabled,
   getEntryContributions, sortLevels,
 } from "../../domain/tournament";
 import { getNewMysteryBountyPayouts, getViewerSummary } from "../network-viewer/viewerSummary";
@@ -42,8 +44,8 @@ export default function DirectorSummary({ tournament, hostTime, logoRef, qrRef }
   const bounty = getBountySummary(snapshot);
   const entries = [
     { label: "Buy-ins", count: snapshot.buyinCount, cost: tournament.buyinCost, chips: tournament.startingChipstack },
-    ...(tournament.rebuysAllowed ? [{ label: "Rebuys", count: snapshot.rebuyCount, cost: tournament.rebuyCost, chips: tournament.rebuyChipstack }] : []),
-    ...(tournament.addonsAllowed ? [{ label: "Add-ons", count: snapshot.addonCount, cost: tournament.addonCost, chips: tournament.addonChipstack }] : []),
+    ...(areRebuysEnabled(tournament) ? [{ label: "Rebuys", count: snapshot.rebuyCount, cost: tournament.rebuyCost, chips: tournament.rebuyChipstack }] : []),
+    ...(areAddonsEnabled(tournament) ? [{ label: "Add-ons", count: snapshot.addonCount, cost: tournament.addonCost, chips: tournament.addonChipstack }] : []),
   ];
   const elapsed = Math.max(0, (tournament.timerElapsedMs ?? 0) +
     (tournament.timerIsRunning && tournament.timerStartedAt != null ? hostTime - tournament.timerStartedAt : 0));
