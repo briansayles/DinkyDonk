@@ -12,6 +12,7 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import {
   createTournamentCsvExports,
+  parseTournamentStructureCsv,
   sanitizeTournamentCsvFilename,
 } from "./tournamentCsv.js";
 import { updateBustoutPayouts } from "./tournament.js";
@@ -64,6 +65,54 @@ test("tournament CSV exports include the structure and recorded results", () => 
   assert.ok(exports.results.includes('"Bustout","1","Player One"'));
   assert.ok(exports.results.includes('"Payout","1"'));
   assert.ok(exports.results.includes('"Remaining Players","1"'));
+});
+
+test("exported structure CSV can be imported as a fresh tournament structure", () => {
+  const tournament = {
+    id: "old",
+    name: "Imported Structure",
+    startingChipstack: 20000,
+    buyinCost: 50,
+    buyinDescription: "Starting entry",
+    rebuysAllowed: true,
+    rebuyCost: 25,
+    rebuyChipstack: 10000,
+    addonsAllowed: true,
+    addonCost: 20,
+    addonChipstack: 5000,
+    bountiesEnabled: true,
+    bountyMandatory: false,
+    bountyCost: 10,
+    mysteryBountyEnabled: true,
+    mysteryBountyTrigger: "players",
+    mysteryBountyPlayers: 10,
+    mysteryBountyLevel: 1,
+    mysteryBountyMin: 5,
+    mysteryBountyMax: 100,
+    mysteryBountySkew: 1.2,
+    percentPaid: 15,
+    payoutModel: "Steep",
+    allowPayoutOverride: true,
+    payoutRoundTo: 20,
+    maxPlayersPerTable: 9,
+    chips: [{
+      color: "#ffffff", textColor: "#000000", edgeSpotColor: "#ffffff",
+      edgeSpotQuantity: 6, denomination: 25, availableQuantity: 400,
+      quantityPerPlayer: 10,
+    }],
+    levels: [{
+      duration: 15, smallBlind: 100, bigBlind: 200, ante: 0, isBreak: false,
+    }],
+  };
+  const imported = parseTournamentStructureCsv(
+    createTournamentCsvExports(tournament).structure,
+  );
+  assert.equal(imported.name, tournament.name);
+  assert.equal(imported.startingChipstack, 20000);
+  assert.equal(imported.chips[0].denomination, 25);
+  assert.equal(imported.levels[0].bigBlind, 200);
+  assert.deepEqual(imported.buyins, []);
+  assert.deepEqual(imported.bustouts, []);
 });
 
 test("structure exports report the effective table limit for zero values", () => {

@@ -438,6 +438,9 @@ mod tests {
             timer_pause_sound: "off".to_string(),
             timer_pause_custom_audio: None,
             show_network_viewer_qr: true,
+            timer_background: crate::default_timer_background(),
+            timer_background_color: crate::default_timer_background_color(),
+            timer_background_image: None,
         }
     }
 

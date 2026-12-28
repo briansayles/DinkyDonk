@@ -479,6 +479,78 @@
   }
 }
 
+.timer-tab-panel[data-timer-background="green"]::before {
+  animation: none;
+  background-color: #35654d;
+}
+
+.timer-tab-panel[data-timer-background="blue"]::before {
+  animation: none;
+  background-color: #50a6c2;
+}
+
+.timer-tab-panel[data-timer-background="navy"]::before {
+  animation: none;
+  background-color: #000080;
+}
+
+.timer-tab-panel[data-timer-background="burgundy"]::before {
+  animation: none;
+  background-color: #800020;
+}
+
+.timer-tab-panel[data-timer-background="custom-color"]::before {
+  animation: none;
+  background-color: var(--timer-custom-background-color);
+}
+
+.timer-tab-panel[data-timer-background="custom-image"]::before {
+  animation: none;
+  background-color: #182026;
+  background-image:
+    linear-gradient(rgba(0, 0, 0, 0.28), rgba(0, 0, 0, 0.28)),
+    var(--timer-custom-background-image);
+  background-position: center;
+  background-size: cover;
+}
+
+.timer-tab-panel[data-timer-background="poker-table"]::before {
+  animation: none;
+  background-color: #182026;
+  background-image:
+    linear-gradient(rgba(0, 0, 0, 0.28), rgba(0, 0, 0, 0.28)),
+    url("/Poker%20Table.png");
+  background-position: center;
+  background-size: cover;
+}
+
+.timer-tab-panel-active[data-timer-background="green"] {
+  --timer-complementary-text-color: hsl(208 70% 80%);
+  animation: none;
+}
+
+.timer-tab-panel-active[data-timer-background="blue"] {
+  --timer-complementary-text-color: hsl(44 60% 75%);
+  animation: none;
+}
+
+.timer-tab-panel-active[data-timer-background="navy"],
+.timer-tab-panel-active[data-timer-background="poker-table"],
+.timer-tab-panel-active[data-timer-background="custom-image"] {
+  --timer-complementary-text-color: #fff;
+  animation: none;
+}
+
+.timer-tab-panel-active[data-timer-background="burgundy"] {
+  --timer-complementary-text-color: hsl(272 70% 80%);
+  animation: none;
+}
+
+.timer-tab-panel-active[data-timer-background="custom-color"] {
+  --timer-complementary-text-color: var(--timer-custom-text-color);
+  animation: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .timer-tab-panel::before {
     transition: none;
@@ -1777,6 +1849,10 @@
 }
 
 .storage-error {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
   padding: 0.75rem;
   border: 1px solid #c33;
   border-radius: 6px;
@@ -1802,7 +1878,11 @@
   margin: 0;
 }
 
-.storage-success-dismiss {
+.storage-error p {
+  margin: 0;
+}
+
+.storage-message-dismiss {
   flex-shrink: 0;
 }
 
@@ -1893,6 +1973,27 @@
   align-items: center;
   gap: 0.5rem;
   min-width: 0;
+}
+
+.settings-timer-background-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.settings-timer-background-row > .form-field:first-child {
+  min-width: 14rem;
+}
+
+.settings-background-image-field {
+  flex: 1 1 24rem;
+}
+
+.settings-timer-background-row input[type="color"] {
+  width: 4rem;
+  height: 2.25rem;
+  padding: 0.15rem;
 }
 
 .settings-custom-audio-file button {

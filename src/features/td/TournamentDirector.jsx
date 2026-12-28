@@ -16,6 +16,7 @@ import {
   areAddonsEnabled, areRebuysEnabled,
 } from "../../domain/tournament";
 import { createPlayerId, MAX_PARTICIPANT_COUNT } from "../../domain/participants";
+import { createTournamentCsvExports, sanitizeTournamentCsvFilename } from "../../domain/tournamentCsv";
 import { defaultTimerSettings } from "../settings/timerSettings";
 import TimerIcon from "../timer/TimerIcon";
 import { useTimer } from "../timer/useTimer";
@@ -791,6 +792,29 @@ export default function TournamentDirector() {
     }
   }
 
+  async function exportResults() {
+    setPrintError("");
+    try {
+      if (!await controls.flushTournamentFieldUpdates({ checkQueuedResult: true })) {
+        throw new Error("The latest tournament results were not saved.");
+      }
+      const { results } = createTournamentCsvExports(tournament);
+      const filename = sanitizeTournamentCsvFilename(tournament.name);
+      const url = URL.createObjectURL(new Blob([results], { type: "text/csv;charset=utf-8" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${filename}-results.csv`;
+      link.style.display = "none";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+    } catch (error) {
+      console.error("Could not export tournament results.", error);
+      setPrintError("Could not export tournament results. Please try again.");
+    }
+  }
+
   const editUrl = `/app?edit=${encodeURIComponent(tournamentId ?? tournament?.id ?? "")}`;
 
   async function goToEdit(event) {
@@ -1168,6 +1192,12 @@ export default function TournamentDirector() {
           onClick={() => printReport("seating")}
         >Print seating chart</button>}
         {tournament && <button type="button" disabled={controls.saving || Boolean(controls.storageError)} onClick={() => printReport("summary")}>Print summary</button>}
+        {tournament && <button
+          type="button"
+          disabled={controls.saving || Boolean(controls.storageError)}
+          onClick={exportResults}
+          title="Exports the tournament results to a CSV file"
+        >Export results</button>}
         {(tournamentId ?? tournament?.id) && <a className="td-timer-link" href={getTournamentPageUrl("", tournamentId ?? tournament?.id)} target={getTimerWindowName(tournamentId ?? tournament?.id)}><span className="td-timer-button"><TimerIcon name="timer" /></span></a>}
         {directorUrl ? (
           <a className="td-share" href={directorUrl} aria-label={`Open tournament director on mobile at ${directorUrl}`}>
@@ -1206,6 +1236,10 @@ export default function TournamentDirector() {
           console.error("Could not reload tournament.", error);
         }
       }}>Reload latest tournament</button>
+    </div>}
+    {controls.connectionNotice && <div className="td-notice" role="status">
+      <p>{controls.connectionNotice}</p>
+      <button type="button" onClick={() => controls.setConnectionNotice("")}>Dismiss</button>
     </div>}
     {controls.loadingTournaments && <p>Connecting to the desktop app...</p>}
     {!controls.loadingTournaments && !tournament && <p>

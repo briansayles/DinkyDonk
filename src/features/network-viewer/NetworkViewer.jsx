@@ -26,6 +26,7 @@ import {
   saveBrowserSpeechSpeed,
   saveBrowserVoice,
 } from "../timer/speechSynthesis";
+import { customBackgroundImageUrl } from "../timer/customBackgroundImage";
 
 const TIMER_ANCHOR_DRIFT_THRESHOLD_MS = 2_000;
 const VIEWER_SYNC_INTERVAL_MS = 1_000;
@@ -73,6 +74,14 @@ export default function NetworkViewer() {
     () => ({ ...audioSettings, announcementSpeed, announcementVoice, volume }),
     [audioSettings, announcementSpeed, announcementVoice, volume],
   );
+
+  function timerTextColor(backgroundColor) {
+    const red = Number.parseInt(backgroundColor.slice(1, 3), 16);
+    const green = Number.parseInt(backgroundColor.slice(3, 5), 16);
+    const blue = Number.parseInt(backgroundColor.slice(5, 7), 16);
+    const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    return luminance > 150 ? "#17232a" : "#ffffff";
+  }
 
   useEffect(() => {
     const synthesis = window.speechSynthesis;
@@ -276,7 +285,15 @@ export default function NetworkViewer() {
     <section
       ref={timer.timerPanelRef}
       className={`tab-panel timer-tab-panel network-viewer${timer.startedAt !== null ? " timer-tab-panel-active" : ""}`}
-      style={{ "--timer-color-offset": `-${Math.floor(timer.currentElapsedMs ?? 0) % 240_000}ms` }}
+      data-timer-background={audioSettings.timerBackground}
+      style={{
+        "--timer-color-offset": `-${Math.floor(timer.currentElapsedMs ?? 0) % 240_000}ms`,
+        "--timer-custom-background-color": audioSettings.timerBackgroundColor,
+        "--timer-custom-text-color": timerTextColor(audioSettings.timerBackgroundColor),
+        "--timer-custom-background-image": audioSettings.timerBackgroundImage
+          ? `url("${customBackgroundImageUrl(audioSettings.timerBackgroundImage.id)}")`
+          : "none",
+      }}
       aria-label="Read-only tournament timer"
     >
       {status.message && <p className="network-viewer-status" role="status">
