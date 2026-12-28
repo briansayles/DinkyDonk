@@ -18,7 +18,7 @@ include!(concat!(env!("OUT_DIR"), "/network_assets.rs"));
 
 use crate::{
     AppData, PersistenceLock, TimerSettings, Tournament, TournamentChip, TournamentData,
-    custom_audio, database_path, read_app_data, storage,
+    custom_audio, custom_background_image, database_path, read_app_data, storage,
 };
 
 const PREFERRED_NETWORK_PORT: u16 = 60884;
@@ -132,6 +132,9 @@ struct ViewerAudioSettings {
     timer_start_custom_audio: Option<custom_audio::CustomAudio>,
     timer_pause_sound: String,
     timer_pause_custom_audio: Option<custom_audio::CustomAudio>,
+    timer_background: String,
+    timer_background_color: String,
+    timer_background_image: Option<custom_background_image::CustomBackgroundImage>,
 }
 
 #[derive(Serialize)]
@@ -260,6 +263,9 @@ fn viewer_response(data: AppData, now: f64, tournament_id: Option<&str>) -> View
             timer_start_custom_audio: settings.timer_start_custom_audio.clone(),
             timer_pause_sound: settings.timer_pause_sound.clone(),
             timer_pause_custom_audio: settings.timer_pause_custom_audio.clone(),
+            timer_background: settings.timer_background.clone(),
+            timer_background_color: settings.timer_background_color.clone(),
+            timer_background_image: settings.timer_background_image.clone(),
         });
     let tournament = viewer_snapshot(data, now, tournament_id);
     ViewerSnapshot {
@@ -418,6 +424,12 @@ struct AudioUpload {
     bytes: Vec<u8>,
 }
 
+#[derive(Deserialize)]
+struct ImageUpload {
+    name: String,
+    bytes: Vec<u8>,
+}
+
 fn valid_bundled_audio_filename(filename: &str) -> bool {
     filename.bytes().next().is_some_and(|first|
         first.is_ascii_alphanumeric() || matches!(first, b'_' | b'-'))
@@ -462,6 +474,13 @@ fn execute_app_settings(
                 || !settings.announcement_speed.is_finite()
                 || !(0.5..=2.0).contains(&settings.announcement_speed)
                 || !(1..=3600).contains(&settings.countdown_warning_seconds)
+                || !["cycle", "green", "blue", "navy", "burgundy", "poker-table", "custom-color", "custom-image"]
+                    .contains(&settings.timer_background.as_str())
+                || settings.timer_background_color.len() != 7
+                || !settings.timer_background_color.starts_with('#')
+                || !settings.timer_background_color[1..].bytes().all(|byte| byte.is_ascii_hexdigit())
+                || settings.timer_background_image.as_ref()
+                    .is_some_and(|image| !custom_background_image::valid_id(&image.id))
             {
                 return Err((400, "Invalid timer settings.".into()));
             }
@@ -1000,6 +1019,34 @@ fn handle_audio_request(request: tiny_http::Request, app: &tauri::AppHandle, id:
     }
 }
 
+fn handle_background_request(request: tiny_http::Request, app: &tauri::AppHandle, id: &str) {
+    let result = if request.method() != &Method::Get {
+        response(405, "text/plain; charset=utf-8", b"Method not allowed".to_vec())
+    } else if !custom_background_image::valid_id(id) {
+        response(404, "text/plain; charset=utf-8", b"Not found".to_vec())
+    } else {
+        match custom_background_image::read_for_app(app, id) {
+            Ok(bytes) => {
+                let content_type = if id.ends_with(".png") {
+                    "image/png"
+                } else if id.ends_with(".jpg") {
+                    "image/jpeg"
+                } else {
+                    "image/webp"
+                };
+                response(200, content_type, bytes)
+            }
+            Err(error) => {
+                eprintln!("Could not load custom background image: {error}");
+                response(404, "text/plain; charset=utf-8", b"Image not found".to_vec())
+            }
+        }
+    };
+    if let Err(error) = request.respond(result) {
+        eprintln!("Could not send custom background image: {error}");
+    }
+}
+
 // Browsers percent-encode spaces in bundled audio filenames.
 fn decode_audio_path(path: &str) -> std::borrow::Cow<'_, str> {
     if !path.starts_with("/audio/") || !path.contains('%') {
@@ -1034,10 +1081,14 @@ fn viewer_asset(path: &str) -> Option<(&str, &'static str)> {
         "/tournaments" | "/tournaments/" => Some(("tournaments.html", "text/html; charset=utf-8")),
         "/tournament-print.html" => Some(("tournament-print.html", "text/html; charset=utf-8")),
         "/favicon.ico" => Some(("favicon.ico", "image/x-icon")),
-        "/logo.png" |
+        "/logo.png" | "/Poker%20Table.png" | "/Poker Table.png" |
         "/qr-homepage.png" | "/qr-buymecoffee.png" | "/tauri.svg" |
         "/react.svg" | "/vite.svg" => {
-            Some((&path[1..], if path.ends_with(".svg") { "image/svg+xml" } else { "image/png" }))
+            let asset = match path {
+                "/Poker%20Table.png" => "Poker Table.png",
+                path => &path[1..],
+            };
+            Some((asset, if path.ends_with(".svg") { "image/svg+xml" } else { "image/png" }))
         }
         _ => {
             if let Some(filename) = path.strip_prefix("/audio/") {
@@ -1124,6 +1175,10 @@ pub fn start(app: tauri::AppHandle) -> ViewerStatus {
                     handle_audio_request(request, &app, id);
                     continue;
                 }
+                if let Some(id) = path.strip_prefix("/api/background/") {
+                    handle_background_request(request, &app, id);
+                    continue;
+                }
                 if path == "/api/app/audio" {
                     handle_director_request(request, port, |method, body| {
                         if method != &Method::Post {
@@ -1134,6 +1189,20 @@ pub fn start(app: tauri::AppHandle) -> ViewerStatus {
                         let audio = custom_audio::import_for_app(&app, upload.name, &upload.bytes)
                             .map_err(|error| (400, error))?;
                         serde_json::to_vec(&audio).map_err(|error| (500, error.to_string()))
+                    });
+                    continue;
+                }
+                if path == "/api/app/background" {
+                    handle_director_request(request, port, |method, body| {
+                        if method != &Method::Post {
+                            return Err((405, "Method not allowed.".into()));
+                        }
+                        let upload: ImageUpload = serde_json::from_slice(body)
+                            .map_err(|error| (400, format!("Invalid image upload: {error}")))?;
+                        let image = custom_background_image::import_for_app(
+                            &app, upload.name, &upload.bytes,
+                        ).map_err(|error| (400, error))?;
+                        serde_json::to_vec(&image).map_err(|error| (500, error.to_string()))
                     });
                     continue;
                 }
@@ -1292,7 +1361,10 @@ mod tests {
             "timerPauseSound": "custom",
             "timerPauseCustomAudio": {"id": "0123456789abcdef0123456789abcdef.mp3", "name": "pause.mp3"},
             "announcement": "The blinds are now {smallBlind} and {bigBlind}.",
-            "showNetworkViewerQr": true
+            "showNetworkViewerQr": true,
+            "timerBackground": "cycle",
+            "timerBackgroundColor": "#35654d",
+            "timerBackgroundImage": null
         });
         let body = serde_json::to_vec(&serde_json::json!({ "expected": null, "settings": settings })).unwrap();
         execute_app_settings(&mut connection, &Method::Post, &body).unwrap();
@@ -2293,6 +2365,7 @@ mod tests {
         }
         for path in [
             "/logo.png",
+            "/Poker%20Table.png",
             "/qr-homepage.png",
             "/qr-buymecoffee.png",
             "/favicon.ico",

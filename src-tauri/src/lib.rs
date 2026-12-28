@@ -18,6 +18,7 @@ use tauri_plugin_deep_link::DeepLinkExt;
 
 mod network_viewer;
 mod custom_audio;
+mod custom_background_image;
 mod storage;
 
 const DEFAULT_TOURNAMENT_ID: &str = "3bd8977a-a9fb-4b68-a2fb-f4cc8cb199d2";
@@ -507,6 +508,20 @@ struct TimerSettings {
     timer_pause_custom_audio: Option<custom_audio::CustomAudio>,
     #[serde(default = "default_show_network_viewer_qr")]
     show_network_viewer_qr: bool,
+    #[serde(default = "default_timer_background")]
+    timer_background: String,
+    #[serde(default = "default_timer_background_color")]
+    timer_background_color: String,
+    #[serde(default)]
+    timer_background_image: Option<custom_background_image::CustomBackgroundImage>,
+}
+
+fn default_timer_background() -> String {
+    "poker-table".to_string()
+}
+
+fn default_timer_background_color() -> String {
+    "#35654d".to_string()
 }
 
 fn default_alarm_sound() -> String {
@@ -709,6 +724,8 @@ pub fn run() {
             save_timer_settings,
             custom_audio::import_custom_audio,
             custom_audio::read_custom_audio,
+            custom_background_image::import_custom_background_image,
+            custom_background_image::read_custom_background_image,
             network_viewer::get_network_viewer_status,
             network_viewer::get_network_app_url
         ])
@@ -757,7 +774,8 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::{
-        AppData, DEFAULT_TOURNAMENT_ID, TimerSettings, default_tournament_data,
+        AppData, DEFAULT_TOURNAMENT_ID, TimerSettings, default_timer_background,
+        default_timer_background_color, default_tournament_data,
     };
 
     #[test]
@@ -839,6 +857,9 @@ mod tests {
                 timer_pause_sound: "off".to_string(),
                 timer_pause_custom_audio: None,
                 show_network_viewer_qr: false,
+                timer_background: default_timer_background(),
+                timer_background_color: default_timer_background_color(),
+                timer_background_image: None,
             }),
         };
 

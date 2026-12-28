@@ -13,6 +13,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getTournamentPageUrl } from "../network-viewer/viewerShare";
 import { importCustomAudio } from "../timer/customAudio";
 import { bundledSounds, isBundledSound } from "../timer/bundledAudio";
+import { importCustomBackgroundImage } from "../timer/customBackgroundImage";
 
 function CustomAudioInput({ label, audio, onImported, onUploadingChange, invokeCommand }) {
   const [uploading, setUploading] = useState(false);
@@ -216,6 +217,82 @@ function NetworkViewerSettings({ activeTournamentId, showNetworkViewerQr, setTim
   );
 }
 
+function TimerBackgroundSettings({ timerSettings, setTimerSettings, invokeCommand }) {
+  const fileInputRef = useRef(null);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState("");
+
+  async function importImage(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setUploading(true);
+    setError("");
+    try {
+      const image = await importCustomBackgroundImage(file, invokeCommand);
+      setTimerSettings((current) => ({
+        ...current,
+        timerBackground: "custom-image",
+        timerBackgroundImage: image,
+      }));
+    } catch (failure) {
+      console.error("Could not import timer background image.", failure);
+      setError(`Could not import image: ${failure instanceof Error ? failure.message : String(failure)}`);
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  return <section className="settings-section" aria-labelledby="timer-background-heading">
+    <h2 id="timer-background-heading">Timer background</h2>
+    <div className="settings-timer-background-row">
+      <label className="form-field">
+        <span>Background</span>
+        <select
+          value={timerSettings.timerBackground}
+          disabled={uploading}
+          onChange={(event) => setTimerSettings((current) => ({
+            ...current,
+            timerBackground: event.target.value,
+          }))}
+        >
+          <option value="poker-table">Poker Table (default)</option>
+          <option value="cycle">Changing colors</option>
+          <option value="custom-color">Custom color...</option>
+          <option value="custom-image">Custom image...</option>
+          {/* <option value="green">Green</option>
+          <option value="blue">Blue</option>
+          <option value="navy">Navy</option>
+          <option value="burgundy">Burgundy</option> */}
+        </select>
+      </label>
+      {timerSettings.timerBackground === "custom-color" && <label className="form-field">
+        <span>Custom color</span>
+        <input
+          type="color"
+          value={timerSettings.timerBackgroundColor}
+          onChange={(event) => setTimerSettings((current) => ({
+            ...current,
+            timerBackgroundColor: event.target.value,
+          }))}
+        />
+      </label>}
+      {timerSettings.timerBackground === "custom-image" && <div className="form-field settings-background-image-field">
+        <span>Custom image (PNG, JPEG, or WebP, maximum 5 MB)</span>
+        <div className="settings-custom-audio-file">
+          <button type="button" disabled={uploading} onClick={() => fileInputRef.current?.click()}>Choose image</button>
+          <span aria-live="polite">
+            {uploading ? "Importing image..." : timerSettings.timerBackgroundImage?.name ?? "No file chosen"}
+          </span>
+        </div>
+        <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
+          hidden disabled={uploading} onChange={importImage} />
+      </div>}
+    </div>
+    {error && <p className="storage-error" role="alert">{error}</p>}
+  </section>;
+}
+
 export default function SettingsPanel({
   activeTournamentId,
   databasePath,
@@ -265,6 +342,11 @@ export default function SettingsPanel({
       <NetworkViewerSettings
         activeTournamentId={activeTournamentId}
         showNetworkViewerQr={timerSettings.showNetworkViewerQr}
+        setTimerSettings={setTimerSettings}
+        invokeCommand={invokeCommand}
+      />
+      <TimerBackgroundSettings
+        timerSettings={timerSettings}
         setTimerSettings={setTimerSettings}
         invokeCommand={invokeCommand}
       />

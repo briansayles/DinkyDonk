@@ -35,6 +35,9 @@ export const defaultTimerSettings = {
   announcement:
     "The blinds are now {smallBlind} and {bigBlind}{antePhrase}.",
   showNetworkViewerQr: true,
+  timerBackground: "poker-table",
+  timerBackgroundColor: "#35654d",
+  timerBackgroundImage: null,
 };
 
 const alarmSoundOptions = [
@@ -57,6 +60,23 @@ function normalizeCustomAudio(value) {
 
 function normalizeSound(value, fallback) {
   return alarmSoundOptions.includes(value) || isBundledSound(value) ? value : fallback;
+}
+
+const timerBackgroundOptions = [
+  "cycle",
+  "green",
+  "blue",
+  "navy",
+  "burgundy",
+  "poker-table",
+  "custom-color",
+  "custom-image",
+];
+
+function normalizeCustomImage(value) {
+  return value && typeof value.id === "string" && typeof value.name === "string"
+    ? { id: value.id, name: value.name }
+    : null;
 }
 
 export function normalizeTimerSettings(settings) {
@@ -118,5 +138,13 @@ export function normalizeTimerSettings(settings) {
       typeof settings?.showNetworkViewerQr === "boolean"
         ? settings.showNetworkViewerQr
         : defaultTimerSettings.showNetworkViewerQr,
+    timerBackground: timerBackgroundOptions.includes(settings?.timerBackground)
+      ? settings.timerBackground
+      : defaultTimerSettings.timerBackground,
+    timerBackgroundColor:
+      /^#[\da-f]{6}$/i.test(settings?.timerBackgroundColor ?? "")
+        ? settings.timerBackgroundColor
+        : defaultTimerSettings.timerBackgroundColor,
+    timerBackgroundImage: normalizeCustomImage(settings?.timerBackgroundImage),
   };
 }

@@ -11,7 +11,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createGuidedTournamentStructure, createLevelBefore, createNextLevel } from "../../domain/tournament";
 import { MAX_PARTICIPANT_COUNT } from "../../domain/participants";
-import { createTournamentCsvExports, sanitizeTournamentCsvFilename } from "../../domain/tournamentCsv";
+import {
+  createTournamentCsvExports,
+  parseTournamentStructureCsv,
+  sanitizeTournamentCsvFilename,
+} from "../../domain/tournamentCsv";
 import { openTournamentPageInNewTab } from "../network-viewer/viewerShare";
 import { networkRequest as request } from "../network-viewer/networkRequest";
 import {
@@ -65,6 +69,7 @@ export default function TournamentManager({ embedded = false, onActiveTournament
   const [answers, setAnswers] = useState({ smallestChip: "", players: "", durationHours: "" });
   const [preview, setPreview] = useState(null);
   const requestedEditHandled = useRef(false);
+  const importInputRef = useRef(null);
 
   useEffect(() => {
     if (!getNetworkAppHistoryState()) {
@@ -440,23 +445,49 @@ export default function TournamentManager({ embedded = false, onActiveTournament
     setError("");
     setNotice("");
     try {
-      const files = createTournamentCsvExports(tournament);
+      const { structure } = createTournamentCsvExports(tournament);
       const filename = sanitizeTournamentCsvFilename(tournament.name);
-      for (const [type, contents] of Object.entries(files)) {
-        const url = URL.createObjectURL(new Blob([contents], { type: "text/csv;charset=utf-8" }));
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = `${filename}-${type}.csv`;
-        link.style.display = "none";
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
-      }
-      setNotice("Your browser may ask permission to download both CSV files.");
+      const url = URL.createObjectURL(new Blob([structure], { type: "text/csv;charset=utf-8" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${filename}-structure.csv`;
+      link.style.display = "none";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+      setNotice("Tournament structure exported.");
     } catch (failure) {
-      console.error("Could not export tournament CSV files.", failure);
-      setError("One or more tournament CSV files could not be exported.");
+      console.error("Could not export tournament structure CSV.", failure);
+      setError("The tournament structure CSV could not be exported.");
+    }
+  }
+
+  async function importTournament(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setError("");
+    setNotice("");
+    try {
+      const imported = parseTournamentStructureCsv(await file.text());
+      const draftToSave = createTournamentDraft(imported);
+      const draftError = getBountyCostError(draftToSave) ||
+        getMysteryBountyTriggerError(draftToSave) ||
+        getMysteryBountySettingsError(draftToSave);
+      if (draftError) throw new Error(draftError);
+      const tournament = tournamentFromDraft(draftToSave, null, null);
+      if (!await controls.saveTournament(tournament, null)) {
+        throw new Error("The imported tournament could not be saved.");
+      }
+      setNotice(`Imported "${tournament.name}" as a new tournament structure.`);
+    } catch (failure) {
+      console.error("Could not import tournament structure.", failure);
+      setError(
+        failure instanceof Error
+          ? `Could not import tournament structure: ${failure.message}`
+          : "Could not import tournament structure.",
+      );
     }
   }
 
@@ -468,12 +499,55 @@ export default function TournamentManager({ embedded = false, onActiveTournament
       <a href="/app">App settings</a>
     </header>}
     <section className="tab-panel tournament-manager">
-      {controls.storageError && <p className="storage-error" role="alert">{controls.storageError}</p>}
-      {error && !dialog && <p className="storage-error" role="alert">{error}</p>}
-      {notice && <p className="storage-success" role="status">{notice}</p>}
+      {controls.storageError && <div className="storage-error" role="alert">
+        <p>{controls.storageError}</p>
+        <button
+          className="storage-message-dismiss"
+          type="button"
+          aria-label="Dismiss storage error"
+          onClick={() => controls.setStorageError("")}
+        >Dismiss</button>
+      </div>}
+      {error && !dialog && <div className="storage-error" role="alert">
+        <p>{error}</p>
+        <button
+          className="storage-message-dismiss"
+          type="button"
+          aria-label="Dismiss error"
+          onClick={() => setError("")}
+        >Dismiss</button>
+      </div>}
+      {notice && <div className="storage-success" role="status">
+        <p>{notice}</p>
+        <button
+          className="storage-message-dismiss"
+          type="button"
+          aria-label="Dismiss notification"
+          onClick={() => setNotice("")}
+        >Dismiss</button>
+      </div>}
+      {controls.connectionNotice && <div className="storage-success" role="status">
+        <p>{controls.connectionNotice}</p>
+        <button
+          className="storage-message-dismiss"
+          type="button"
+          aria-label="Dismiss connection notification"
+          onClick={() => controls.setConnectionNotice("")}
+        >Dismiss</button>
+      </div>}
       {!draft && <div className="tournament-heading">
         <p>Manage tournament structures and their blind levels.</p>
-        <div className="tournament-heading-actions"><button type="button" onClick={startGuided} disabled={controls.loadingTournaments || controls.saving}>Create structure</button></div>
+        <div className="tournament-heading-actions">
+          <button type="button" onClick={startGuided} disabled={controls.loadingTournaments || controls.saving}>Create structure</button>
+          <button type="button" onClick={() => importInputRef.current?.click()} disabled={controls.loadingTournaments || controls.saving}>Import structure</button>
+          <input
+            ref={importInputRef}
+            type="file"
+            accept=".csv,text/csv"
+            hidden
+            onChange={importTournament}
+          />
+        </div>
       </div>}
       {controls.loadingTournaments && <p>Loading saved structures...</p>}
       <TournamentEditor

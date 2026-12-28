@@ -254,6 +254,144 @@ export function createTournamentCsvExports(tournament) {
   };
 }
 
+function parseCsvRows(text) {
+  const source = String(text ?? "").replace(/^\uFEFF/, "");
+  const rows = [];
+  let row = [];
+  let cell = "";
+  let quoted = false;
+  for (let index = 0; index < source.length; index += 1) {
+    const character = source[index];
+    if (quoted) {
+      if (character === '"' && source[index + 1] === '"') {
+        cell += '"';
+        index += 1;
+      } else if (character === '"') {
+        quoted = false;
+      } else {
+        cell += character;
+      }
+    } else if (character === '"') {
+      quoted = true;
+    } else if (character === ",") {
+      row.push(cell);
+      cell = "";
+    } else if (character === "\n") {
+      row.push(cell.replace(/\r$/, ""));
+      rows.push(row);
+      row = [];
+      cell = "";
+    } else {
+      cell += character;
+    }
+  }
+  if (cell.length || row.length) {
+    row.push(cell.replace(/\r$/, ""));
+    rows.push(row);
+  }
+  if (!rows.length) throw new Error("The structure CSV is empty.");
+  const headers = rows[0];
+  return rows.slice(1)
+    .filter((values) => values.some((value) => value !== ""))
+    .map((values) => Object.fromEntries(
+      headers.map((header, index) => [header, values[index] ?? ""]),
+    ));
+}
+
+function importedNumber(value) {
+  if (value === "" || value == null) return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+function importedBoolean(value) {
+  return /^(true|yes|1)$/i.test(String(value ?? ""));
+}
+
+export function parseTournamentStructureCsv(text) {
+  const rows = parseCsvRows(text);
+  const settings = new Map(rows
+    .filter((row) => row.Section === "Tournament")
+    .map((row) => [row.Field, row.Value])
+  );
+  const name = settings.get("Name")?.replace(/^'/, "");
+  if (!name?.trim()) throw new Error("The structure CSV does not contain a tournament name.");
+  const chips = rows
+    .filter((row) => row.Section === "Chip")
+    .sort((first, second) => Number(first.Index) - Number(second.Index))
+    .map((row) => ({
+      color: row.Color || "#ffffff",
+      textColor: row["Text Color"] || "#000000",
+      edgeSpotColor: row["Edge Spot Color"] || "#ffffff",
+      edgeSpotQuantity: importedNumber(row["Edge Spot Quantity"]) ?? 6,
+      denomination: importedNumber(row.Denomination),
+      availableQuantity: importedNumber(row["Available Quantity"]),
+      quantityPerPlayer: importedNumber(row["Quantity Per Player"]),
+    }));
+  const levels = rows
+    .filter((row) => row.Section === "Blind Level")
+    .sort((first, second) => Number(first.Index) - Number(second.Index))
+    .map((row) => ({
+      duration: importedNumber(row["Duration (minutes)"]),
+      smallBlind: importedNumber(row["Small Blind"]),
+      bigBlind: importedNumber(row["Big Blind"]),
+      ante: importedNumber(row.Ante),
+      isBreak: importedBoolean(row["Is Break"]),
+    }));
+  if (!levels.length) throw new Error("The structure CSV does not contain any blind levels.");
+  if (chips.some((chip) =>
+    chip.denomination == null || chip.denomination <= 0
+  )) {
+    throw new Error("The structure CSV contains an invalid chip denomination.");
+  }
+  const value = (field) => settings.get(field);
+  return {
+    name: name.trim(),
+    startingChipstack: importedNumber(value("Starting Chipstack")),
+    buyinCost: importedNumber(value("Buy-in Cost")),
+    buyinDescription: rows.find((row) => row.Field === "Buy-in Cost")?.Description ?? "",
+    rebuysAllowed: importedBoolean(value("Rebuys Allowed")),
+    rebuyCost: importedNumber(value("Rebuy Cost")),
+    rebuyChipstack: importedNumber(value("Rebuy Chipstack")),
+    rebuyDescription: rows.find((row) => row.Field === "Rebuy Cost")?.Description ?? "",
+    addonsAllowed: importedBoolean(value("Add-ons Allowed")),
+    addonCost: importedNumber(value("Add-on Cost")),
+    addonChipstack: importedNumber(value("Add-on Chipstack")),
+    addonDescription: rows.find((row) => row.Field === "Add-on Cost")?.Description ?? "",
+    bountiesEnabled: importedBoolean(value("Bounties Enabled")),
+    bountyMandatory: importedBoolean(value("Bounty Mandatory")),
+    bountyCost: importedNumber(value("Bounty Cost")),
+    mysteryBountyEnabled: importedBoolean(value("Mystery Bounty Enabled")),
+    mysteryBountyTrigger: value("Mystery Bounty Trigger") || "level",
+    mysteryBountyLevel: importedNumber(value("Mystery Bounty Level")) ?? 1,
+    mysteryBountyPlayers: importedNumber(value("Mystery Bounty Players")) ?? 1,
+    mysteryBountyMin: importedNumber(value("Mystery Bounty Minimum")) ?? 0,
+    mysteryBountyMax: importedNumber(value("Mystery Bounty Maximum")) ?? 0,
+    mysteryBountySkew: importedNumber(value("Mystery Bounty Skew")) ?? 0.1,
+    percentPaid: importedNumber(value("Percent Paid")) ?? 20,
+    payoutModel: value("Payout Model") || "Standard",
+    allowPayoutOverride: true,
+    payoutRoundTo: importedNumber(value("Payout Round To")),
+    maxPlayersPerTable: importedNumber(value("Max Players Per Table")) ?? 9,
+    buyins: [],
+    rebuys: [],
+    addons: [],
+    bounties: [],
+    bustouts: [],
+    chips,
+    levels,
+    otherPrizePool: 0,
+    otherChipstack: 0,
+    payoutPlaces: 0,
+    payouts: [],
+    playerTracking: true,
+    timerIsRunning: false,
+    timerStartedAt: null,
+    timerElapsedMs: 0,
+    timerGeneration: 0,
+  };
+}
+
 export function sanitizeTournamentCsvFilename(name) {
   const sanitized = String(name ?? "tournament")
     .trim()

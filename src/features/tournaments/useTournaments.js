@@ -96,6 +96,7 @@ export function useTournaments({ invokeCommand = invoke, now = Date.now, reconci
   const [activeTournamentId, setActiveTournamentId] = useState(null);
   const [expandedTournamentId, setExpandedTournamentId] = useState(null);
   const [storageError, setStorageError] = useState("");
+  const [connectionNotice, setConnectionNotice] = useState("");
   const [mysteryBountyError, setMysteryBountyError] = useState("");
   const [mysteryBountyNotice, setMysteryBountyNotice] = useState("");
   const [payoutNotifications, setPayoutNotifications] = useState([]);
@@ -114,6 +115,7 @@ export function useTournaments({ invokeCommand = invoke, now = Date.now, reconci
   const saveQueueRef = useRef(Promise.resolve());
   const queuedWritesRef = useRef(0);
   const failureSequenceRef = useRef(0);
+  const connectionLostRef = useRef(false);
   const expectedTournamentRef = useRef(new WeakMap());
   const fieldDraftsRef = useRef(new Map());
   const latestTournamentsRef = useRef(tournaments);
@@ -204,13 +206,19 @@ export function useTournaments({ invokeCommand = invoke, now = Date.now, reconci
       try {
         await loadTournaments();
         if (active) {
+          if (connectionLostRef.current) {
+            setConnectionNotice("Connection to DinkyDonk has been re-established.");
+            setStorageError("");
+            connectionLostRef.current = false;
+          }
           setLoadingTournaments(false);
         }
       } catch (error) {
         console.error("Could not load tournament structures.", error);
         if (active) {
+          connectionLostRef.current = true;
           setStorageError(
-            "Tournament structures could not be synchronized from the database.",
+            "Make sure DinkyDonk is running and that the host machine isn't asleep.",
           );
           setLoadingTournaments(false);
         }
@@ -1009,6 +1017,7 @@ export function useTournaments({ invokeCommand = invoke, now = Date.now, reconci
       (tournament) => tournament.id === activeTournamentId,
     ),
     activeTournamentId,
+    connectionNotice,
     beginTournamentFieldEdit,
     clearTournamentFieldEdits,
     copyTournament,
@@ -1040,6 +1049,7 @@ export function useTournaments({ invokeCommand = invoke, now = Date.now, reconci
     setPayoutDrafts,
     setPayoutPlaceDrafts,
     setStorageError,
+    setConnectionNotice,
     setTableMaxDrafts,
     storageError,
     tableMaxDrafts,

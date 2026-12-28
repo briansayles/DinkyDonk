@@ -139,8 +139,8 @@ export default function TournamentList({
                             className="tournament-card-action"
                             type="button"
                             disabled={saving}
-                            aria-label={`Export ${tournament.name} to CSV`}
-                            title="Export CSVs"
+                            aria-label={`Export ${tournament.name} structure to CSV`}
+                            title="Export structure CSV"
                             onClick={() => onExportTournament(tournament)}
                           >
                             <TournamentActionIcon name="export" />
