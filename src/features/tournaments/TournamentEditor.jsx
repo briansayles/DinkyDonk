@@ -213,7 +213,7 @@ export default function TournamentEditor({
                   <input
                     id="structure-name"
                     className="tournament-entry-wide"
-                    type="number"
+                    type="text"
                     value={draft.name}
                     disabled={saving}
                     onChange={(event) =>
