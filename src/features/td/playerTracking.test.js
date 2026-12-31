@@ -11,6 +11,8 @@ import {
   getTableImbalance,
   getMostRecentlyVacatedSeat,
   getTableBreakInfo,
+  getLockedPlayersAtTable,
+  getLockedSeatingConflicts,
   breakTrackedPlayerTable,
   generateTrackedPlayerSeating,
   parsePlayerNames,
@@ -382,6 +384,48 @@ test("breaking a table reassigns only its active players", () => {
     () => breakTrackedPlayerTable(players, 1, 1),
     /has 2 players, but the other tables have only 0 available seats/,
   );
+});
+
+test("table break identifies and unlocks active locked players on the selected table", () => {
+  const players = [
+    { playerId: "a", name: "A", tableNumber: 1, seatNumber: 1, seatLocked: true },
+    { playerId: "b", name: "B", tableNumber: 1, seatNumber: 2, seatLocked: false },
+    { playerId: "c", name: "C", tableNumber: 2, seatNumber: 1, seatLocked: true },
+    { playerId: "busted", name: "Busted", tableNumber: 1, seatNumber: 3, seatLocked: true, bustout: {} },
+  ];
+  assert.deepEqual(
+    getLockedPlayersAtTable(players, 1).map((player) => player.playerId),
+    ["a"],
+  );
+  const reassigned = breakTrackedPlayerTable(players, 1, 3, () => 0);
+  assert.equal(reassigned.find((player) => player.playerId === "a").seatLocked, false);
+  assert.equal(reassigned.find((player) => player.playerId === "c").seatLocked, true);
+});
+
+test("locked seating conflicts include players outside the final-table layout", () => {
+  const players = [
+    { playerId: "a", name: "A", tableNumber: 1, seatNumber: 1, seatLocked: true },
+    { playerId: "b", name: "B", tableNumber: 2, seatNumber: 1, seatLocked: true },
+    { playerId: "c", name: "C", tableNumber: 1, seatNumber: 2, seatLocked: false },
+  ];
+  assert.deepEqual(
+    getLockedSeatingConflicts(players, 9).map((player) => player.playerId),
+    ["b"],
+  );
+  const seated = generateTrackedPlayerSeating(
+    players.map((player) =>
+      player.playerId === "b" ? { ...player, seatLocked: false } : player
+    ),
+    9,
+    () => 0,
+  );
+  assert.deepEqual(
+    seated.map((player) => [player.tableNumber, player.seatNumber])
+      .sort((first, second) => first[1] - second[1]),
+    [[1, 1], [1, 2], [1, 3]],
+  );
+  assert.equal(seated.find((player) => player.playerId === "a").seatLocked, true);
+  assert.equal(seated.find((player) => player.playerId === "b").seatLocked, false);
 });
 
 test("generated assignments produce ascending table then seat row order", () => {

@@ -213,7 +213,8 @@ export default function TournamentEditor({
                   <input
                     id="structure-name"
                     className="tournament-entry-wide"
-                    type="text"
+                    type="number"
+                    inputMode="numeric"
                     value={draft.name}
                     disabled={saving}
                     onChange={(event) =>
@@ -305,7 +306,8 @@ export default function TournamentEditor({
                     <input
                         id="addon-chipstack"
                         className="tournament-entry-input"
-                        type="text"
+                        type="number"
+                        inputMode="numeric"
                         min="0"
                         step="1"
                         value={draft.addonChipstack}
