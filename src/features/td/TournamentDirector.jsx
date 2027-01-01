@@ -33,6 +33,8 @@ import {
   getTableImbalance,
   getMostRecentlyVacatedSeat,
   getTableBreakInfo,
+  getLockedPlayersAtTable,
+  getLockedSeatingConflicts,
   breakTrackedPlayerTable,
   entriesForPlayer,
   generateTrackedPlayerSeating,
@@ -226,6 +228,8 @@ export default function TournamentDirector() {
   const breakTableDialogRef = useRef(null);
   const [breakTableResults, setBreakTableResults] = useState(null);
   const breakTableResultsDialogRef = useRef(null);
+  const [lockedSeatConfirmation, setLockedSeatConfirmation] = useState(null);
+  const lockedSeatConfirmationDialogRef = useRef(null);
   const [suggestedMovePlayerId, setSuggestedMovePlayerId] = useState("");
   const [suggestedMoveTableNumber, setSuggestedMoveTableNumber] = useState("");
   const [suggestedMoveSeatNumber, setSuggestedMoveSeatNumber] = useState("");
@@ -292,6 +296,12 @@ export default function TournamentDirector() {
     if (breakTableResults && !dialog.open) dialog.showModal();
     if (!breakTableResults && dialog.open) dialog.close();
   }, [breakTableResults]);
+  useEffect(() => {
+    const dialog = lockedSeatConfirmationDialogRef.current;
+    if (!dialog) return;
+    if (lockedSeatConfirmation && !dialog.open) dialog.showModal();
+    if (!lockedSeatConfirmation && dialog.open) dialog.close();
+  }, [lockedSeatConfirmation]);
   useEffect(() => {
     const dialog = resumeTimerDialogRef.current;
     if (!dialog) return;
@@ -518,10 +528,14 @@ export default function TournamentDirector() {
     });
   }
 
-  async function saveRandomPlayerSeating() {
+  async function saveRandomPlayerSeating(unlockPlayerIds = new Set()) {
     try {
       const seated = generateTrackedPlayerSeating(
-        trackingRows,
+        trackingRows.map((player) =>
+          unlockPlayerIds.has(player.playerId)
+            ? { ...player, seatLocked: false }
+            : player
+        ),
         maxPerTable,
       );
       const seatedById = new Map(seated.map((player) => [player.playerId, player]));
@@ -532,6 +546,7 @@ export default function TournamentDirector() {
           ...buyin,
           tableNumber: seat.tableNumber,
           seatNumber: seat.seatNumber,
+          seatLocked: seat.seatLocked,
         };
       });
       const saved = await controls.updateTournamentControls(tournament, { buyins });
@@ -543,8 +558,29 @@ export default function TournamentDirector() {
     }
   }
 
+  async function requestRandomPlayerSeating(onSuccess) {
+    const lockedConflicts = getLockedSeatingConflicts(trackingRows, maxPerTable);
+    const proceed = async () => {
+      const seated = await saveRandomPlayerSeating(
+        new Set(lockedConflicts.map((player) => player.playerId)),
+      );
+      if (seated) onSuccess?.(seated);
+      return seated;
+    };
+    if (lockedConflicts.length > 0) {
+      const names = lockedConflicts.map((player) => player.name).join(", ");
+      setLockedSeatConfirmation({
+        title: "Unlock seats and continue?",
+        message: `The current locked seats for ${names} cannot be preserved in the new seating layout. Unlock ${lockedConflicts.length === 1 ? "this seat" : "these seats"} and proceed?`,
+        onConfirm: proceed,
+      });
+      return;
+    }
+    await proceed();
+  }
+
   async function generateRandomPlayerSeating() {
-    await saveRandomPlayerSeating();
+    await requestRandomPlayerSeating();
   }
 
   async function clearPlayerSeating() {
@@ -622,9 +658,28 @@ export default function TournamentDirector() {
     return false;
   }
 
+  async function requestTableBreak(tableNumber, onSuccess) {
+    const lockedPlayers = getLockedPlayersAtTable(trackingRows, tableNumber);
+    const proceed = async () => {
+      const saved = await applyTableBreak(tableNumber);
+      if (saved) onSuccess?.();
+      return saved;
+    };
+    if (lockedPlayers.length > 0) {
+      const names = lockedPlayers.map((player) => player.name).join(", ");
+      setLockedSeatConfirmation({
+        title: "Unlock seats and break table?",
+        message: `Table ${tableNumber} includes locked seats for ${names}. Unlock ${lockedPlayers.length === 1 ? "this seat" : "these seats"} and proceed?`,
+        onConfirm: proceed,
+      });
+      return false;
+    }
+    return proceed();
+  }
+
   async function breakTable(event) {
     event.preventDefault();
-    await applyTableBreak(breakTableNumber);
+    await requestTableBreak(breakTableNumber);
   }
 
   async function toggleTrackedBustout(player) {
@@ -759,11 +814,24 @@ export default function TournamentDirector() {
       setPlayerError(`Table ${table}, seat ${seat} is occupied by ${occupyingPlayer.name}.`);
       return;
     }
-    const saved = await updateTrackedPlayer(movePlayer, {
-      tableNumber: table,
-      seatNumber: seat,
-    });
-    if (saved) setMovePlayer(null);
+    const proceed = async () => {
+      const saved = await updateTrackedPlayer(movePlayer, {
+        tableNumber: table,
+        seatNumber: seat,
+        ...(movePlayer.seatLocked ? { seatLocked: false } : {}),
+      });
+      if (saved) setMovePlayer(null);
+      return saved;
+    };
+    if (movePlayer.seatLocked) {
+      setLockedSeatConfirmation({
+        title: "Unlock seat and move player?",
+        message: `${movePlayer.name}'s seat is locked. Unlock it and move the player?`,
+        onConfirm: proceed,
+      });
+      return;
+    }
+    await proceed();
   }
 
   async function removeTrackedPlayer(player) {
@@ -831,6 +899,36 @@ export default function TournamentDirector() {
   }
 
   return <main className="td-page">
+    <dialog
+      ref={lockedSeatConfirmationDialogRef}
+      className="td-locked-seat-confirmation-dialog"
+      aria-labelledby="td-locked-seat-confirmation-heading"
+      onCancel={(event) => {
+        event.preventDefault();
+        setLockedSeatConfirmation(null);
+      }}
+    >
+      <h2 id="td-locked-seat-confirmation-heading">
+        {lockedSeatConfirmation?.title ?? "Locked seat"}
+      </h2>
+      <p>{lockedSeatConfirmation?.message ?? ""}</p>
+      <div className="td-locked-seat-confirmation-actions">
+        <button
+          type="button"
+          disabled={controls.saving}
+          onClick={() => setLockedSeatConfirmation(null)}
+        >No</button>
+        <button
+          type="button"
+          disabled={controls.saving || !lockedSeatConfirmation}
+          onClick={async () => {
+            const action = lockedSeatConfirmation?.onConfirm;
+            setLockedSeatConfirmation(null);
+            if (action) await action();
+          }}
+        >Yes</button>
+      </div>
+    </dialog>
     <dialog
       ref={resumeTimerDialogRef}
       className="td-resume-timer-dialog"
@@ -1119,38 +1217,59 @@ export default function TournamentDirector() {
             disabled={controls.saving}
             onClick={async () => {
               if (tableImbalance.action === "final-table") {
-                const seated = await saveRandomPlayerSeating();
-                if (!seated) return;
-                setBreakTableResults({
-                  title: "Final table seated",
-                  players: seated
-                    .sort((first, second) =>
-                      first.tableNumber - second.tableNumber ||
-                      first.seatNumber - second.seatNumber
-                    )
-                    .map(({ playerId, name, tableNumber, seatNumber }) => ({
-                      playerId, name, tableNumber, seatNumber,
-                    })),
+                await requestRandomPlayerSeating((seated) => {
+                  setBreakTableResults({
+                    title: "Final table seated",
+                    players: seated
+                      .sort((first, second) =>
+                        first.tableNumber - second.tableNumber ||
+                        first.seatNumber - second.seatNumber
+                      )
+                      .map(({ playerId, name, tableNumber, seatNumber }) => ({
+                        playerId, name, tableNumber, seatNumber,
+                      })),
+                  });
+                  setTableImbalance(null);
                 });
+                return;
               } else if (tableImbalance.action === "break-table") {
-                if (!await applyTableBreak(breakTableNumber)) return;
+                await requestTableBreak(
+                  breakTableNumber,
+                  () => setTableImbalance(null),
+                );
+                return;
               } else {
                 const player = tableImbalance.sourcePlayers.find((item) =>
                   item.playerId === suggestedMovePlayerId
                 );
-                if (!player || !await updateTrackedPlayer(player, {
-                  tableNumber: tableImbalance.targetTableNumber,
-                  seatNumber: Number(suggestedMoveSeatNumber),
-                })) return;
-                setBreakTableResults({
-                  title: "Player moved",
-                  players: [{
-                    playerId: player.playerId,
-                    name: player.name,
+                if (!player) return;
+                const proceed = async () => {
+                  if (!await updateTrackedPlayer(player, {
                     tableNumber: tableImbalance.targetTableNumber,
                     seatNumber: Number(suggestedMoveSeatNumber),
-                  }],
-                });
+                    ...(player.seatLocked ? { seatLocked: false } : {}),
+                  })) return;
+                  setBreakTableResults({
+                    title: "Player moved",
+                    players: [{
+                      playerId: player.playerId,
+                      name: player.name,
+                      tableNumber: tableImbalance.targetTableNumber,
+                      seatNumber: Number(suggestedMoveSeatNumber),
+                    }],
+                  });
+                  setTableImbalance(null);
+                };
+                if (player.seatLocked) {
+                  setLockedSeatConfirmation({
+                    title: "Unlock seat and move player?",
+                    message: `${player.name}'s seat is locked. Unlock it and move the player?`,
+                    onConfirm: proceed,
+                  });
+                  return;
+                }
+                await proceed();
+                return;
               }
               setTableImbalance(null);
             }}
@@ -1162,6 +1281,7 @@ export default function TournamentDirector() {
                 : "OK"}
           </button>
         </div>
+        {playerError && <p className="td-error" role="alert">{playerError}</p>}
       </>}
     </dialog>
     <MysteryBountyDialog notifications={controls.payoutNotifications}

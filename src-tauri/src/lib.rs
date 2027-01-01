@@ -347,7 +347,7 @@ fn default_tournament_structure() -> Tournament {
             quantity_per_player: Some(0),
         },
         TournamentChip {
-            color: "#ff0000".to_string(),
+            color: "#c62828".to_string(),
             text_color: Some("#ffffff".to_string()),
             edge_spot_color: Some("#ffffff".to_string()),
             edge_spot_quantity: Some(6),
@@ -356,7 +356,7 @@ fn default_tournament_structure() -> Tournament {
             quantity_per_player: Some(0),
         },
         TournamentChip {
-            color: "#008000".to_string(),
+            color: "#2e7d32".to_string(),
             text_color: Some("#ffffff".to_string()),
             edge_spot_color: Some("#ffffff".to_string()),
             edge_spot_quantity: Some(6),
@@ -374,7 +374,7 @@ fn default_tournament_structure() -> Tournament {
             quantity_per_player: Some(0),
         },
         TournamentChip {
-            color: "#000589".to_string(),
+            color: "#1565c0".to_string(),
             text_color: Some("#ffffff".to_string()),
             edge_spot_color: Some("#ffffff".to_string()),
             edge_spot_quantity: Some(6),
@@ -383,7 +383,7 @@ fn default_tournament_structure() -> Tournament {
             quantity_per_player: Some(0),
         },
         TournamentChip {
-            color: "#d4ff00".to_string(),
+            color: "#fdd835".to_string(),
             text_color: Some("#000000".to_string()),
             edge_spot_color: Some("#000000".to_string()),
             edge_spot_quantity: Some(6),
@@ -934,11 +934,11 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![
                 ("#ffffff", Some("#000000"), Some("#000000")),
-                ("#ff0000", Some("#ffffff"), Some("#ffffff")),
-                ("#008000", Some("#ffffff"), Some("#ffffff")),
+                ("#c62828", Some("#ffffff"), Some("#ffffff")),
+                ("#2e7d32", Some("#ffffff"), Some("#ffffff")),
                 ("#000000", Some("#ffffff"), Some("#ffffff")),
-                ("#000589", Some("#ffffff"), Some("#ffffff")),
-                ("#d4ff00", Some("#000000"), Some("#000000")),
+                ("#1565c0", Some("#ffffff"), Some("#ffffff")),
+                ("#fdd835", Some("#000000"), Some("#000000")),
             ]
         );
         assert_eq!(

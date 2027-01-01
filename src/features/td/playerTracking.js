@@ -226,6 +226,14 @@ export function getTableBreakInfo(tournament, maxPlayersPerTable) {
   };
 }
 
+export function getLockedPlayersAtTable(players, tableNumber) {
+  return players.filter((player) =>
+    !player.bustout &&
+    player.seatLocked &&
+    Number(player.tableNumber) === Number(tableNumber)
+  );
+}
+
 export function breakTrackedPlayerTable(
   players,
   tableNumber,
@@ -280,6 +288,31 @@ export function breakTrackedPlayerTable(
     return assignment
       ? { ...player, ...assignment, seatLocked: false }
       : player;
+  });
+}
+
+export function getLockedSeatingConflicts(players, maxPlayersPerTable) {
+  const capacity = Math.max(1, Math.floor(Number(maxPlayersPerTable) || 9));
+  const active = players.filter((player) => !player.bustout);
+  const tableCount = Math.ceil(active.length / capacity);
+  const baseSize = Math.floor(active.length / tableCount);
+  const largerTables = active.length % tableCount;
+  const positionKeys = new Set();
+  for (let tableNumber = 1; tableNumber <= tableCount; tableNumber += 1) {
+    const tableSize = baseSize + (tableNumber <= largerTables ? 1 : 0);
+    for (let seatNumber = 1; seatNumber <= tableSize; seatNumber += 1) {
+      positionKeys.add(`${tableNumber}:${seatNumber}`);
+    }
+  }
+  const locked = active.filter((player) => player.seatLocked);
+  const lockCounts = new Map();
+  for (const player of locked) {
+    const key = `${Number(player.tableNumber)}:${Number(player.seatNumber)}`;
+    lockCounts.set(key, (lockCounts.get(key) ?? 0) + 1);
+  }
+  return locked.filter((player) => {
+    const key = `${Number(player.tableNumber)}:${Number(player.seatNumber)}`;
+    return !positionKeys.has(key) || (lockCounts.get(key) ?? 0) > 1;
   });
 }
 

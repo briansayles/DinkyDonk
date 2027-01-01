@@ -82,6 +82,10 @@ th, td { padding: .3rem; border-bottom: 1px solid #405461; }
 .td-table-imbalance-dialog h2 { margin: 0 0 .75rem; }
 .td-table-imbalance-dialog p { margin: .5rem 0; }
 .td-table-imbalance-actions { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1rem; }
+.td-locked-seat-confirmation-dialog { max-width: 28rem; padding: 1rem; color: #eef4f7; background: #1b2a33; border: 1px solid #8bb8ca; border-radius: .5rem; }
+.td-locked-seat-confirmation-dialog::backdrop { background: rgba(0, 0, 0, .72); }
+.td-locked-seat-confirmation-dialog h2 { margin: 0 0 .75rem; }
+.td-locked-seat-confirmation-actions { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1rem; }
 .td-move-player-dialog { max-width: 28rem; padding: 1rem; color: #eef4f7; background: #1b2a33; border: 1px solid #8bb8ca; border-radius: .5rem; }
 .td-move-player-dialog::backdrop { background: rgba(0, 0, 0, .65); }
 .td-move-player-dialog h2 { margin: 0 0 .75rem; }
